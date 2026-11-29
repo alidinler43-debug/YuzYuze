@@ -70,6 +70,8 @@ public final class WebHost {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
+        // Görünmezken bile işlem önceliği düşmesin: arka planda bağlantı ve zil çalışsın
+        try { web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false); } catch (Exception ignored) { }
         web.setBackgroundColor(0xFF0E1420);
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);

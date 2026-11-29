@@ -231,6 +231,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <div class="phonerow" style="margin-top:0;margin-bottom:10px"><input id="me-cc" class="field cc" maxlength="5" inputmode="tel"><input id="me-phone" class="field" placeholder="Numaran" inputmode="tel" maxlength="20"></div>
     <input id="me-server" class="field" placeholder="Sunucu (örn. yuzyuze.alidinler43.workers.dev)" autocapitalize="off" autocomplete="off" spellcheck="false">
     <p class="hint" id="me-link"></p>
+    <button id="me-bg" class="ghost hidden" style="width:100%;margin-bottom:10px">Arka planda çalışma kontrolü</button>
     <button id="me-nettest" class="ghost" style="width:100%;margin-bottom:10px">Bağlantı testi</button>
     <button id="me-bot" class="ghost hidden" style="width:100%;margin-bottom:10px">Demo kişiyi geri getir</button>
     <div class="actions"><button id="me-save" class="primary">Kaydet</button></div>
@@ -250,6 +251,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
   </div>
 </div>
 
+<div id="sheet-bg" class="scrim hidden">
+  <div class="sheet">
+    <h3>Uygulama kapalıyken arama ve mesaj</h3>
+    <p class="hint">Yüz Yüze arka planda küçük bir bildirimle bağlı kalır. Telefonun onu kapatmaması için şu üç ayar gerekir:</p>
+    <div id="bg-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+    <button id="bg-oem" class="ghost" style="width:100%;margin-bottom:10px">Üretici ayarı: otomatik başlatma / arka plan izni</button>
+    <p class="hint" id="bg-oem-hint"></p>
+    <div class="actions"><button id="bg-close" class="primary">Tamam</button></div>
+  </div>
+</div>
 <div id="sheet-ask" class="scrim hidden">
   <div class="sheet">
     <h3 id="ask-title"></h3>
@@ -550,6 +561,7 @@ async function onStored(code, m, t) {
     return;
   }
   if (d.type === 'ack' || d.type === 'read') onData(code, d);
+  if (d.type === 'missed') { ensureContact(code); const txt = 'Cevapsız ' + (d.kind === 'video' ? 'görüntülü' : 'sesli') + ' arama'; addMsg(code, { id: uid(), from: 'sys', text: txt, t: Number(d.t) || Date.now() }); if (!(S.activeChat === code && isForeground())) { S.unread[code] = (S.unread[code] || 0) + 1; save('yy_unread', S.unread); renderHome(); notify(displayName(code), txt, code); } }
 }
 function flushPending(code) {
   let any = false;
@@ -644,6 +656,7 @@ $('#add-ok').addEventListener('click', () => {
 $('#btn-me').addEventListener('click', () => {
   $('#me-name').value = S.me.name;
   $('#me-server').value = S.me.server || DEFAULT_SERVER.replace(/^https?:\/\//, '');
+  $('#me-bg').classList.toggle('hidden', !NATIVE || typeof Android.bgStatus !== 'function');
   const ccd = (S.me.cc || '+90').replace(/\D/g, ''); $('#me-cc').value = S.me.cc || '+90'; $('#me-phone').value = S.me.code.startsWith(ccd) ? S.me.code.slice(ccd.length) : S.me.code;
   $('#me-bot').classList.toggle('hidden', !load('yy_bot_removed', false));
   $('#me-link').textContent = NATIVE ? 'Yüz Yüze Android uygulaması · güncellemeler: ' + APK_URL : (T && T.kind === 'room') ? 'Önizleme modu: bağlantı Claude üzerinden kuruluyor.' : 'Uygulama linki: ' + location.href.split('#')[0];
@@ -659,6 +672,34 @@ $('#me-save').addEventListener('click', () => {
   if (changed) { renderMe(); startTransport(); toast(code !== S.me.code ? 'Numaran değişti: ' + fmtCode(code) : 'Sunucu: ' + serverHost()); }
   else Object.keys(S.links).forEach(c => linkSend(c, { type: 'hello', name: n }));
 });
+const OEM_HINT = {
+  vivo: 'Vivo: iManager → Uygulama yöneticisi → Otomatik başlatma → Yüz Yüze AÇIK; Ayarlar → Pil → Arka planda yüksek güç tüketimi → Yüz Yüze izinli.',
+  huawei: 'Huawei: Ayarlar → Pil → Uygulama başlatma → Yüz Yüze → "Otomatik yönet" KAPALI, üç seçenek (otomatik başlatma, ikincil başlatma, arka planda çalışma) AÇIK.',
+  honor: 'Honor: Ayarlar → Pil → Uygulama başlatma → Yüz Yüze → elle yönet, üç seçenek açık.',
+  xiaomi: 'Xiaomi: Güvenlik → Otomatik başlatma → Yüz Yüze açık; Pil tasarrufu → Kısıtlama yok.',
+  samsung: 'Samsung: Ayarlar → Pil → Arka plan kullanım sınırları → Yüz Yüze "Hiç uyutulmayan uygulamalar" listesine ekle.',
+  oppo: 'Oppo/Realme: Ayarlar → Pil → Yüz Yüze → arka planda çalışmaya izin ver, otomatik başlatma açık.'
+};
+function bgChecklist() {
+  let st = {}; try { st = JSON.parse(Android.bgStatus()); } catch (e) {}
+  const row = (ok, text, btnId, btnText) => `<div style="display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px"><span style="font-size:18px">${ok ? '✅' : '⚠️'}</span><span style="flex:1;font-size:14px">${text}</span>${ok || !btnId ? '' : `<button id="${btnId}" class="pill gold" style="flex:none;padding:8px 12px">${btnText}</button>`}</div>`;
+  $('#bg-list').innerHTML =
+    row(st.battery, 'Pil iyileştirmesinden muaf (arka planda bağlantı kesilmez)', 'bg-batt', 'Ayarla') +
+    row(st.notif, 'Bildirim izni (mesaj ve arama bildirimi)', 'bg-notif', 'Ayarla') +
+    row(st.fsi, 'Kilit ekranında tam ekran arama', 'bg-fsi', 'Ayarla');
+  const brand = String(st.brand || '').toLowerCase();
+  const key = Object.keys(OEM_HINT).find(k => brand.includes(k));
+  $('#bg-oem-hint').textContent = key ? OEM_HINT[key] : 'Telefonun ayarlarında "otomatik başlatma" ve "arka planda çalışma" izinlerini Yüz Yüze için açık bırak.';
+  const b1 = $('#bg-batt'); if (b1) b1.onclick = () => { try { Android.requestBattery(); } catch (e) {} };
+  const b2 = $('#bg-notif'); if (b2) b2.onclick = () => { try { Android.openBackgroundSettings(); } catch (e) {} };
+  const b3 = $('#bg-fsi'); if (b3) b3.onclick = () => { try { Android.requestFullScreen(); } catch (e) {} };
+  $('#sheet-bg').classList.remove('hidden');
+}
+$('#me-bg').addEventListener('click', () => { $('#sheet-me').classList.add('hidden'); bgChecklist(); });
+$('#bg-oem').addEventListener('click', () => { try { Android.openBackgroundSettings(); } catch (e) {} });
+$('#bg-close').addEventListener('click', () => $('#sheet-bg').classList.add('hidden'));
+$('#sheet-bg').addEventListener('click', e => { if (e.target === $('#sheet-bg')) $('#sheet-bg').classList.add('hidden'); });
+window.__fgBg = () => { if (!$('#sheet-bg').classList.contains('hidden')) bgChecklist(); };
 $('#me-nettest').addEventListener('click', async () => {
   $('#sheet-me').classList.add('hidden'); toast('Bağlantı test ediliyor… (7 sn)', 3000);
   const r = await iceTest();
@@ -729,7 +770,7 @@ $('#setup-phone').addEventListener('keydown', e => { if (e.key === 'Enter') $('#
    ========================================================= */
 function transportUp() { setNet(true); connectAllContacts(); setTimeout(flushAllPending, 1500); setTimeout(() => refreshIce(false), 3000); }
 function transportDown(text) { setNet(false, text); }
-function peerExpired(code) { const l = S.links[code]; if (l) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') endCall(displayName(code) + ' şu an çevrimdışı'); }
+function peerExpired(code) { const l = S.links[code]; if (l) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') { storeSend(code, { type: 'missed', kind: S.call.kind, t: Date.now() }); endCall(displayName(code) + ' şu an çevrimdışı'); } }
 function peerLeft(code) { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); }
 
 /* --- A) Claude artifact "room" (önizleme) --- */
@@ -1286,7 +1327,7 @@ async function startCall(code, kind) {
   showCallUI(); setCallStatus('Bağlanıyor…');
   const ok = await ensureLink(code, 9000);
   if (!S.call || S.call.id !== id) return;
-  if (!ok) return endCall(displayName(code) + ' şu an çevrimdışı');
+  if (!ok) { storeSend(code, { type: 'missed', kind, t: Date.now() }); return endCall(displayName(code) + ' şu an çevrimdışı'); }
   S.call.state = 'ringing'; setCallStatus('Aranıyor…'); startRingback();
   linkSend(code, { type: 'call-ring', id, kind, name: S.me.name });
   S.call.ringTimer = setTimeout(() => { if (S.call && S.call.id === id && S.call.state === 'ringing') { linkSend(code, { type: 'call-cancel', id }); endCall('Cevap yok'); } }, 45000);
@@ -1624,12 +1665,13 @@ function boot() {
   if (S.contacts.some(c => !isCode(c.code))) { S.contacts = S.contacts.filter(c => isCode(c.code)); saveContacts(); }
   renderMe(); ensureBotContact(); renderHome(); show('#screen-home');
   if (NATIVE) setTimeout(() => nativeSyncContacts(true), 1200);
+  if (NATIVE && typeof Android.bgStatus === 'function' && !load('yy_bg_shown', false)) setTimeout(() => { save('yy_bg_shown', true); bgChecklist(); }, 6000);
   if (!window.RTCPeerConnection) { setNet(false, 'Bu tarayıcı görüntülü görüşmeyi desteklemiyor. Chrome veya Safari kullan.'); return; }
   startTransport();
 }
 /* ---------- Android kabuğunun çağırdığı kancalar ---------- */
 window.__back = () => {
-  const sheet = ['#sheet-ask', '#sheet-add', '#sheet-me', '#sheet-menu'].find(s => !$(s).classList.contains('hidden'));
+  const sheet = ['#sheet-ask', '#sheet-add', '#sheet-me', '#sheet-menu', '#sheet-bg'].find(s => !$(s).classList.contains('hidden'));
   if (sheet) { if (sheet === '#sheet-ask') askDone(null); else $(sheet).classList.add('hidden'); return 1; }
   if (S.call || S.incoming) return 1; // aramadayken geri tuşu aramayı kapatmaz
   if (S.activeChat) { if (!IS_FRAMED && history.state && history.state.chat) history.back(); else closeChat(); return 1; }
@@ -1638,7 +1680,7 @@ window.__back = () => {
 window.__answer = () => { if (S.incoming) acceptCall(); };
 window.__decline = () => { if (S.incoming) { const inc = S.incoming; declineCall(); addMsg(inc.code, { id: uid(), from: 'sys', text: 'Reddedilen ' + (inc.kind === 'video' ? 'görüntülü' : 'sesli') + ' arama', t: Date.now() }); } };
 window.__openChat = code => { if (S.me && isCode(code) && findContact(code)) openChat(code); };
-window.__fg = on => { if (on && S.activeChat) { S.unread[S.activeChat] = 0; save('yy_unread', S.unread); sendRead(S.activeChat); renderHome(); } if (on && T && T.ready) connectAllContacts(); };
+window.__fg = on => { if (on && window.__fgBg) window.__fgBg(); if (on && S.activeChat) { S.unread[S.activeChat] = 0; save('yy_unread', S.unread); sendRead(S.activeChat); renderHome(); } if (on && T && T.ready) connectAllContacts(); };
 
 if (!window.isSecureContext) setNet(false, 'Kamera ve mikrofon için sayfa https ile açılmalı.');
 boot();

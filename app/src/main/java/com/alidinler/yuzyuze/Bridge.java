@@ -154,6 +154,67 @@ public class Bridge {
         });
     }
 
+    /** Arka plan kontrol listesi: pil muafiyeti, bildirim izni, tam ekran arama izni */
+    @JavascriptInterface
+    public String bgStatus() {
+        boolean battery = false, notif = true, fsi = true;
+        try { android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE); battery = pm != null && pm.isIgnoringBatteryOptimizations(app.getPackageName()); } catch (Exception ignored) { }
+        try { if (android.os.Build.VERSION.SDK_INT >= 33) notif = ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED; } catch (Exception ignored) { }
+        try { if (android.os.Build.VERSION.SDK_INT >= 34) { android.app.NotificationManager nm = app.getSystemService(android.app.NotificationManager.class); fsi = nm == null || nm.canUseFullScreenIntent(); } } catch (Exception ignored) { }
+        return "{\"battery\":" + battery + ",\"notif\":" + notif + ",\"fsi\":" + fsi + ",\"brand\":\"" + android.os.Build.MANUFACTURER.replace("\"", "") + "\"}";
+    }
+
+    @JavascriptInterface
+    public void requestBattery() {
+        ui.post(new Runnable() { public void run() {
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + app.getPackageName()));
+                MainActivity a = host.activity(); if (a != null) a.startActivity(i); else { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); }
+            } catch (Exception ignored) { }
+        } });
+    }
+
+    @JavascriptInterface
+    public void requestFullScreen() {
+        ui.post(new Runnable() { public void run() {
+            try {
+                if (android.os.Build.VERSION.SDK_INT < 34) return;
+                Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, android.net.Uri.parse("package:" + app.getPackageName()));
+                MainActivity a = host.activity(); if (a != null) a.startActivity(i); else { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); }
+            } catch (Exception ignored) { }
+        } });
+    }
+
+    /** Üreticinin otomatik başlatma / arka plan ekranını açmayı dener; olmazsa uygulama bilgisi sayfası */
+    @JavascriptInterface
+    public void openBackgroundSettings() {
+        ui.post(new Runnable() { public void run() {
+            String[][] comps = {
+                {"com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"},
+                {"com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"},
+                {"com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"},
+                {"com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"},
+                {"com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"},
+                {"com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"},
+                {"com.samsung.android.lool", "com.samsung.android.sm.ui.battery.BatteryActivity"},
+                {"com.oneplus.security", "com.oneplus.security.chainlaunch.view.ChainLaunchAppListActivity"},
+            };
+            MainActivity a = host.activity();
+            for (String[] c : comps) {
+                try {
+                    Intent i = new Intent(); i.setComponent(new android.content.ComponentName(c[0], c[1]));
+                    if (a == null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    if (app.getPackageManager().resolveActivity(i, 0) != null) { if (a != null) a.startActivity(i); else app.startActivity(i); return; }
+                } catch (Exception ignored) { }
+            }
+            try {
+                Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + app.getPackageName()));
+                if (a != null) a.startActivity(i); else { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); }
+            } catch (Exception ignored) { }
+        } });
+    }
+
     @JavascriptInterface
     public void bringToFront() {
         ui.post(new Runnable() {
