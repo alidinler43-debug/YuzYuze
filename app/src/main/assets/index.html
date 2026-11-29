@@ -229,6 +229,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <h3>Profil</h3>
     <input id="me-name" class="field" placeholder="Adın" maxlength="24">
     <div class="phonerow" style="margin-top:0;margin-bottom:10px"><input id="me-cc" class="field cc" maxlength="5" inputmode="tel"><input id="me-phone" class="field" placeholder="Numaran" inputmode="tel" maxlength="20"></div>
+    <input id="me-server" class="field" placeholder="Sunucu (örn. yuzyuze.alidinler43.workers.dev)" autocapitalize="off" autocomplete="off" spellcheck="false">
     <p class="hint" id="me-link"></p>
     <button id="me-nettest" class="ghost" style="width:100%;margin-bottom:10px">Bağlantı testi</button>
     <button id="me-bot" class="ghost hidden" style="width:100%;margin-bottom:10px">Demo kişiyi geri getir</button>
@@ -360,7 +361,7 @@ const saveContacts = () => save('yy_contacts', S.contacts);
 let toastT;
 function toast(msg, ms = 2400) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
 function show(id) { ['#screen-setup', '#screen-home', '#screen-chat'].forEach(s => $(s).classList.add('hidden')); $(id).classList.remove('hidden'); }
-function setNet(ok, text) { const b = $('#netbar'); if (ok) b.classList.add('hidden'); else { b.textContent = text || 'Bağlanıyor…'; b.classList.remove('hidden'); } }
+function setNet(ok, text) { const b = $('#netbar'); if (ok) b.classList.add('hidden'); else { b.textContent = text || ('Sunucuya bağlanıyor… (' + (typeof serverHost === 'function' && S.me ? serverHost() : '') + ')'); b.classList.remove('hidden'); } }
 function avatarHTML(code, name, online) { return `<div class="avatar" style="background:${avColor(code)}">${esc(initials(name))}${online === undefined ? '' : `<i class="dot ${online ? 'on' : ''}"></i>`}</div>`; }
 function paintAvatar(el, code, name) { el.style.background = avColor(code); el.textContent = initials(name); }
 let askResolve = null;
@@ -497,6 +498,44 @@ function sendMessage() {
   const code = S.activeChat; const msg = { id: uid(), from: 'me', text, t: Date.now(), status: 'pending' };
   if (linkSend(code, { type: 'msg', id: msg.id, text, t: msg.t })) msg.status = 'sent'; else wantLink(code);
   addMsg(code, msg);
+  if (msg.status === 'pending') storeSend(code, { type: 'msg', id: msg.id, text, t: msg.t }).then(ok => { if (ok) setStatus(code, [msg.id], 'sent'); });
+}
+/* Sunucu mesaj kutusu: karşı taraf çevrimdışıyken mesajı imzalayıp sunucuya bırak */
+async function storeSend(code, d) {
+  if (isBot(code) || !T || !T.ready || !T.store) return false;
+  const out = { ...d };
+  if (d.type === 'msg' && CRYPTO && S.me.key && S.privKey && S.me.fp) {
+    try { out.pub = S.me.key.pub; out.sig = await signStr(`${d.id}|${d.t}|${S.me.fp}|${code}|${d.text}`); } catch (e) {}
+  }
+  if (!T || !T.ready) return false;
+  return !!T.send(code, { ch: 'data', t: 'stored', d: out }, true);
+}
+function flushAllPending() {
+  S.contacts.forEach(c => {
+    if (isBot(c.code) || c.blocked) return; const l = S.links[c.code]; if (l && l.open) return;
+    (S.chats[c.code] || []).forEach(m => { if (m.from === 'me' && m.status === 'pending') storeSend(c.code, { type: 'msg', id: m.id, text: m.text, t: m.t }).then(ok => { if (ok) setStatus(c.code, [m.id], 'sent'); }); });
+  });
+}
+/* Sunucudan gelen (saklanmış ya da canlı) mesaj: oturum olmadan işlenir, imza kontrol edilir */
+let warnedFp = {};
+async function onStored(code, m, t) {
+  if (!m || m.ch !== 'data' || m.t !== 'stored' || !m.d || typeof m.d !== 'object' || !isCode(code) || code === S.me.code) return;
+  const d = m.d; const ct0 = findContact(code); if (ct0 && ct0.blocked) return;
+  if (d.type === 'msg') {
+    let fp = null, text = String(d.text || '').slice(0, 4000);
+    if (CRYPTO && d.pub && typeof d.pub.x === 'string' && typeof d.pub.y === 'string' && typeof d.sig === 'string') {
+      try { fp = await fpOf({ x: d.pub.x, y: d.pub.y }); const ok = await verifyStr({ x: d.pub.x, y: d.pub.y }, d.sig, `${d.id}|${d.t}|${fp}|${S.me.code}|${d.text}`); if (!ok) return; } catch (e) { return; }
+    }
+    ensureContact(code); const ct = findContact(code); if (!ct) return;
+    if (fp) {
+      if (!ct.fp) { ct.fp = fp; ct.fpAt = Date.now(); }
+      else if (ct.fp !== fp) { text = '⚠️ ' + text; if (!warnedFp[code]) { warnedFp[code] = 1; addMsg(code, { id: uid(), from: 'sys', text: displayName(code) + ' farklı bir cihazdan yazıyor — güvenlik kodunu doğrulayın', t: Date.now() }); } }
+    }
+    ct.seen = Math.max(ct.seen || 0, Number(d.t) || Date.now()); saveContacts(); renderHome();
+    onData(code, { type: 'msg', id: String(d.id || uid()), text, t: d.t });
+    return;
+  }
+  if (d.type === 'ack' || d.type === 'read') onData(code, d);
 }
 function flushPending(code) {
   let any = false;
@@ -590,6 +629,7 @@ $('#add-ok').addEventListener('click', () => {
 });
 $('#btn-me').addEventListener('click', () => {
   $('#me-name').value = S.me.name;
+  $('#me-server').value = S.me.server || DEFAULT_SERVER.replace(/^https?:\/\//, '');
   const ccd = (S.me.cc || '+90').replace(/\D/g, ''); $('#me-cc').value = S.me.cc || '+90'; $('#me-phone').value = S.me.code.startsWith(ccd) ? S.me.code.slice(ccd.length) : S.me.code;
   $('#me-bot').classList.toggle('hidden', !load('yy_bot_removed', false));
   $('#me-link').textContent = NATIVE ? 'Yüz Yüze Android uygulaması · güncellemeler: ' + APK_URL : (T && T.kind === 'room') ? 'Önizleme modu: bağlantı Claude üzerinden kuruluyor.' : 'Uygulama linki: ' + location.href.split('#')[0];
@@ -599,15 +639,18 @@ $('#me-save').addEventListener('click', () => {
   const n = $('#me-name').value.trim(); if (!n) return toast('Adını yaz');
   const cc = ccClean($('#me-cc').value); const code = normPhone($('#me-phone').value, cc);
   if (!isCode(code) || code.length < 10) return toast('Numaranı tam yaz');
-  const changed = code !== S.me.code;
-  S.me.name = n; S.me.cc = cc; S.me.code = code; save('yy_me', S.me); $('#sheet-me').classList.add('hidden');
-  if (changed) { renderMe(); startTransport(); toast('Numaran değişti: ' + fmtCode(code)); }
+  const srv = $('#me-server').value.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+  const changed = code !== S.me.code || (srv || '') !== (S.me.server || '');
+  S.me.name = n; S.me.cc = cc; S.me.code = code; S.me.server = srv && ('https://' + srv) !== DEFAULT_SERVER ? srv : ''; save('yy_me', S.me); $('#sheet-me').classList.add('hidden');
+  if (changed) { renderMe(); startTransport(); toast(code !== S.me.code ? 'Numaran değişti: ' + fmtCode(code) : 'Sunucu: ' + serverHost()); }
   else Object.keys(S.links).forEach(c => linkSend(c, { type: 'hello', name: n }));
 });
 $('#me-nettest').addEventListener('click', async () => {
   $('#sheet-me').classList.add('hidden'); toast('Bağlantı test ediliyor… (7 sn)', 3000);
   const r = await iceTest();
-  const sunucu = T && T.ready ? '✓ bağlı' : '✗ bağlı değil';
+  let durum = '';
+  try { const r0 = await fetch(serverBase() + '/durum', { cache: 'no-store' }); const j = await r0.json(); durum = ` · ${j.bagli} kişi bağlı · kayıt ${j.kv ? '✓' : '✗'}`; } catch (e) { durum = ' · sunucuya erişilemedi'; }
+  const sunucu = (T && T.ready ? '✓ bağlı' : '✗ bağlı değil') + ' (' + (T && T.name === 'peerjs' ? 'yedek sunucu PeerJS — mesaj kutusu yok' : serverHost()) + ')' + durum;
   const open = Object.values(S.links).filter(l => l.open).length, direct = Object.values(S.links).filter(l => l.open && l.dc && l.dc.readyState === 'open').length;
   ask({ title: 'Bağlantı testi', text: `Sinyal sunucusu: ${sunucu}\nDoğrudan bağlantı (STUN): ${r.srflx ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAktarma sunucusu (TURN): ${r.relay ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAçık oturum: ${open} (doğrudan ${direct}, aktarmalı ${open - direct})\n\nTURN ✗ ise iki telefon farklı şebekelerdeyken görüntülü arama kurulamayabilir; mesajlar yine de sunucu üzerinden gider.`, ok: 'Tamam' });
 });
@@ -670,7 +713,7 @@ $('#setup-phone').addEventListener('keydown', e => { if (e.key === 'Enter') $('#
    SİNYALLEŞME TAŞIYICILARI
    Her ikisi de aynı arayüzü verir: start(), stop(), send(code, obj), kind, ready
    ========================================================= */
-function transportUp() { setNet(true); connectAllContacts(); }
+function transportUp() { setNet(true); connectAllContacts(); setTimeout(flushAllPending, 1500); }
 function transportDown(text) { setNet(false, text); }
 function peerExpired(code) { const l = S.links[code]; if (l) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') endCall(displayName(code) + ' şu an çevrimdışı'); }
 function peerLeft(code) { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); }
@@ -722,11 +765,68 @@ function makeRoomTransport(room) {
 }
 
 /* --- B) PeerJS bulut sunucusu, ham WebSocket protokolü (GitHub Pages / APK) --- */
+const DEFAULT_SERVER = 'https://yuzyuze.alidinler43.workers.dev';
+function serverBase() { let u = (S.me && S.me.server) || DEFAULT_SERVER; u = String(u).trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return u; }
+function serverHost() { try { return new URL(serverBase()).host; } catch (e) { return serverBase(); } }
+/* Yüz Yüze sunucusu (server/worker.js, Cloudflare Workers): sinyal + çevrimdışı mesaj kutusu */
 function makeServerTransport() {
+  let ws = null, hb = null, closed = false, replaced = false, retry = null, backoff = 800, connectingSince = 0, fails = 0;
+  const token = uid() + uid();
+  const Tr = {
+    kind: 'server', name: 'own', ready: false, everReady: false, store: true,
+    start() { closed = false; replaced = false; connect(); },
+    stop() { closed = true; clearTimeout(retry); clearInterval(hb); const s = ws; ws = null; try { s && s.close(); } catch (e) {} Tr.ready = false; },
+    send(code, obj, store) {
+      if (!ws || ws.readyState !== 1) return false;
+      try { ws.send(JSON.stringify({ type: 'SEND', dst: code, payload: obj, store: !!store })); return true; } catch (e) { return false; }
+    },
+    /* Telefon tarafından 15 sn'de bir ve görünürlük değişince tetiklenir */
+    beat() {
+      if (closed) return;
+      if (replaced) { if (!isForeground()) return; replaced = false; } // numara başka cihazda açıldıysa, bu cihaz öne gelince devralır
+      if (ws && ws.readyState === 1) { try { ws.send('{"type":"HEARTBEAT"}'); } catch (e) {} return; }
+      if (ws && ws.readyState === 0) { if (Date.now() - connectingSince < 20000) return; try { ws.close(); } catch (e) {} ws = null; }
+      clearTimeout(retry); backoff = 800; connect();
+    }
+  };
+  function connect() {
+    if (closed || replaced) return;
+    const base = serverBase().replace(/^http/i, 'ws');
+    let sock; try { sock = new WebSocket(`${base}/ws?id=${encodeURIComponent(S.me.code)}&token=${token}`); } catch (e) { schedule(); return; }
+    ws = sock; connectingSince = Date.now();
+    sock.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch (x) { return; }
+      if (!m || typeof m !== 'object') return;
+      switch (m.type) {
+        case 'OPEN': Tr.ready = true; Tr.everReady = true; fails = 0; backoff = 800; clearInterval(hb); hb = setInterval(() => { try { sock.send('{"type":"HEARTBEAT"}'); } catch (x) {} }, 20000); transportUp(); break;
+        case 'RELAY':
+          if (!isCode(m.src) || !m.payload || typeof m.payload !== 'object') break;
+          if (m.qid) { onStored(m.src, m.payload, m.t); try { sock.send(JSON.stringify({ type: 'QACK', qid: m.qid })); } catch (x) {} }
+          else onSignal(m.src, m.payload);
+          break;
+        case 'EXPIRE': if (isCode(m.id)) peerExpired(m.id); break;
+      }
+    };
+    sock.onclose = ev => {
+      if (ws !== sock) return; clearInterval(hb); Tr.ready = false; if (closed) return;
+      if (ev && ev.code === 4001) { replaced = true; transportDown('Numaran başka bir cihazda açıldı. Burada kullanmak için uygulamayı öne getir.'); return; }
+      fails++; transportDown(fails > 3 ? `Sunucuya ulaşılamıyor (${serverHost()}), tekrar deneniyor…` : 'Bağlantı koptu, yeniden bağlanıyor…');
+      if (fails >= 4 && !Tr.everReady && Tr.onDead) { Tr.onDead(); return; }
+      schedule();
+    };
+    sock.onerror = () => {};
+  }
+  function schedule() { clearTimeout(retry); retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 1.6, 15000); }
+  return Tr;
+}
+
+/* Yedek sinyal sunucusu (PeerJS bulutu, hesapsız): kendi sunucumuza ulaşılamazsa devreye girer.
+   Mesaj kutusu yoktur; iki taraf aynı anda açıkken mesajlar sunucu üzerinden gider. */
+function makePeerTransport() {
   let ws = null, hb = null, closed = false, retry = null, backoff = 800, connectingSince = 0;
   const token = uid() + uid();
   const Tr = {
-    kind: 'server', ready: false,
+    kind: 'server', name: 'peerjs', ready: false, store: false,
     start() { closed = false; connect(); },
     stop() { closed = true; clearTimeout(retry); clearInterval(hb); const s = ws; ws = null; try { s && s.close(); } catch (e) {} Tr.ready = false; },
     send(code, obj) {
@@ -734,8 +834,6 @@ function makeServerTransport() {
       const type = obj.t === 'answer' ? 'ANSWER' : obj.t === 'ice' ? 'CANDIDATE' : obj.t === 'leave' ? 'LEAVE' : 'OFFER';
       try { ws.send(JSON.stringify({ type, dst: PREFIX + code, payload: obj })); return true; } catch (e) { return false; }
     },
-    /* Telefon tarafından (ve görünürlük değişince) tetiklenir: arka planda JS zamanlayıcıları
-       yavaşlatılsa bile kalp atışı gider ve kopan soket hemen yeniden kurulur. */
     beat() {
       if (closed) return;
       if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (e) {} return; }
@@ -752,16 +850,15 @@ function makeServerTransport() {
       switch (m.type) {
         case 'OPEN': Tr.ready = true; backoff = 800; clearInterval(hb); hb = setInterval(() => { try { sock.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (x) {} }, 5000); transportUp(); break;
         case 'ID-TAKEN': closed = true; transportDown('Numaran başka bir cihazda/sekmede açık. Diğerini kapat, otomatik bağlanacak.'); clearTimeout(retry); retry = setTimeout(() => { closed = false; connect(); }, 6000); break;
-        case 'INVALID-KEY': case 'ERROR': transportDown('Sunucu hatası' + (m.payload && m.payload.msg ? ': ' + m.payload.msg : '')); break;
         case 'EXPIRE': { const c = codeFromId(m.src); if (c) peerExpired(c); break; }
         case 'LEAVE': { const c = codeFromId(m.src); if (c) peerLeft(c); break; }
         case 'OFFER': case 'ANSWER': case 'CANDIDATE': { const c = codeFromId(m.src); if (c && m.payload && typeof m.payload === 'object') onSignal(c, m.payload); break; }
       }
     };
-    sock.onclose = () => { if (ws !== sock) return; clearInterval(hb); Tr.ready = false; if (!closed) { transportDown('Bağlantı koptu, yeniden bağlanıyor…'); schedule(); } };
+    sock.onclose = () => { if (ws !== sock) return; clearInterval(hb); Tr.ready = false; if (!closed) { transportDown('Bağlantı koptu, yeniden bağlanıyor… (yedek sunucu)'); schedule(); } };
     sock.onerror = () => {};
   }
-  function schedule() { clearTimeout(retry); retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 1.5, 15000); }
+  function schedule() { clearTimeout(retry); retry = setTimeout(connect, backoff); backoff = Math.min(backoff * 1.6, 15000); }
   return Tr;
 }
 
@@ -832,8 +929,27 @@ async function startTransport() {
   let room = null;
   if (window.claude && typeof window.claude.use === 'function') { try { room = await window.claude.use('room'); } catch (e) { room = null; } }
   if (!S.me) return;
-  T = room ? makeRoomTransport(room) : makeServerTransport();
-  T.start();
+  if (room) { T = makeRoomTransport(room); T.start(); return; }
+  useOwnServer();
+}
+let ownFailTimer = null, ownRetryTimer = null;
+function useOwnServer() {
+  clearTimeout(ownRetryTimer); clearTimeout(ownFailTimer);
+  if (T) { try { T.stop(); } catch (e) {} }
+  const own = makeServerTransport(); own.onDead = usePeerServer; T = own; own.start();
+  ownFailTimer = setTimeout(() => { if (T === own && !own.everReady) usePeerServer(); }, 8000);
+}
+function usePeerServer() {
+  clearTimeout(ownFailTimer);
+  if (T && T.name === 'peerjs') return;
+  if (T) { try { T.stop(); } catch (e) {} }
+  T = makePeerTransport(); T.start();
+  // kendi sunucu ayağa kalkınca ona dön (10 dk'da bir yoklar)
+  clearTimeout(ownRetryTimer);
+  ownRetryTimer = setInterval(async () => {
+    if (!T || T.name !== 'peerjs') { clearInterval(ownRetryTimer); return; }
+    try { const r = await fetch(serverBase() + '/durum', { cache: 'no-store' }); if (r.ok) { clearInterval(ownRetryTimer); useOwnServer(); } } catch (e) {}
+  }, 600000);
 }
 
 /* =========================================================
@@ -865,8 +981,9 @@ function rawSend(link, obj) {
 }
 function linkSend(code, obj) {
   if (isBot(code)) return botReceive(obj);
-  const l = S.links[code]; if (!l || !l.open) return false;
-  return rawSend(l, obj);
+  const l = S.links[code]; if (l && l.open) return rawSend(l, obj);
+  if (T && T.ready && T.store && obj && (obj.type === 'ack' || obj.type === 'read')) return !!T.send(code, { ch: 'data', t: 'stored', d: obj }, true);
+  return false;
 }
 function linkPath(code) { const l = S.links[code]; return l && l.open ? (l.dc && l.dc.readyState === 'open' ? 'direct' : 'relay') : null; }
 function probe(code, force) {
@@ -970,6 +1087,7 @@ function dropLink(link, silent) {
 async function onSignal(code, m) {
   if (!m || m.ch !== 'data' || !isCode(code) || code === S.me.code) return;
   const ctb = findContact(code); if (ctb && ctb.blocked) return;
+  if (m.t === 'stored') { onStored(code, m); return; }
   if (m.t === 'leave') { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); return; }
   if (m.t === 'probe') {
     const l = getLink(code); l.lastSeen = Date.now();
