@@ -9,6 +9,7 @@
 const MAX_PAYLOAD = 96 * 1024;
 const INBOX_TTL_MS = 30 * 24 * 3600 * 1000;
 const INBOX_LIMIT = 300;
+const STALE_MS = 45 * 1000; // bu süre kalp atışı gelmeyen soket ölü sayılır (istemci 15 sn'de bir atar; 3 kayıp = ölü)
 const isId = (s) => typeof s === "string" && /^\d{7,15}$/.test(s);
 
 export class Hub {
@@ -20,8 +21,36 @@ export class Hub {
     // Uçtan uca şifreleme anahtar dizini: her numaranın imzalı açık anahtar paketi (sunucu özel anahtar görmez)
     this.sql.exec(`CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, bundle TEXT NOT NULL, t INTEGER NOT NULL)`);
     this.seq = 0;
+    this.last = new Map(); // soket → son mesaj zamanı (bellek; uyanınca otomatik cevap zaman damgasıyla tamamlanır)
+    this.watch = new Map(); // soket → ilgilendiği numaralar (varlık değişimini anında bildirmek için)
     // Kalp atışına nesneyi uyandırmadan cevap ver (ücretsiz kotayı korur)
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"HEARTBEAT"}', '{"type":"PONG"}')); } catch (_e) { /* eski runtime */ }
+  }
+
+  /** Soket canlı mı? Son kalp atışı (otomatik cevap), son mesaj ya da bağlanma zamanı STALE_MS içinde olmalı. */
+  alive(ws) {
+    let t = this.last.get(ws) || 0;
+    try { const a = this.state.getWebSocketAutoResponseTimestamp(ws); if (a) t = Math.max(t, a.getTime()); } catch (_e) { /* eski runtime */ }
+    if (!t) { try { t = (ws.deserializeAttachment() || {}).at || 0; } catch (_e) { /* ignore */ } }
+    return Date.now() - t < STALE_MS;
+  }
+  liveSockets(id) {
+    const out = [];
+    for (const ws of this.state.getWebSockets(id)) { if (this.alive(ws)) out.push(ws); else { try { ws.close(4002, "stale"); } catch (_e) { /* ignore */ } this.forget(ws, id); } }
+    return out;
+  }
+  /** Soket gitti: kayıtları sil, numarası tamamen çevrimdışı kaldıysa ilgilenenlere haber ver */
+  forget(ws, id) {
+    this.last.delete(ws); this.watch.delete(ws);
+    try { if (!id) id = (ws.deserializeAttachment() || {}).id; } catch (_e) { /* ignore */ }
+    if (!id) return;
+    const still = this.state.getWebSockets(id).some((w) => w !== ws && this.alive(w));
+    if (!still) this.notifyPresence(id, false);
+  }
+  /** id bağlandı/koptu → bunu soran soketlere anında bildir */
+  notifyPresence(id, on) {
+    const msg = JSON.stringify(on ? { type: "PRESENCE", on: [id], add: true, t: Date.now() } : { type: "PRESENCE", off: [id], t: Date.now() });
+    for (const [w, ids] of this.watch) { if (ids.includes(id)) { try { w.send(msg); } catch (_e) { /* ignore */ } } }
   }
 
   qid() { this.seq = (this.seq + 1) % 1000; return Date.now().toString(36).padStart(9, "0") + "-" + String(this.seq).padStart(3, "0") + "-" + Math.random().toString(36).slice(2, 6); }
@@ -46,6 +75,8 @@ export class Hub {
     this.state.acceptWebSocket(server, [id]);
     server.serializeAttachment({ id, token, at: Date.now() });
     try { server.send(JSON.stringify({ type: "OPEN", id, t: Date.now() })); } catch (_e) { /* ignore */ }
+    this.last.set(server, Date.now());
+    this.notifyPresence(id, true);
     this.flushInbox(id, server);
     this.sweepExpired();
     return new Response(null, { status: 101, webSocket: client });
@@ -82,7 +113,7 @@ export class Hub {
 
   deliverLive(src, dst, payload) {
     let ok = false;
-    for (const ws of this.state.getWebSockets(dst)) {
+    for (const ws of this.liveSockets(dst)) {
       try { ws.send(JSON.stringify({ type: "RELAY", src, payload })); ok = true; } catch (_e) { /* ignore */ }
     }
     return ok;
@@ -94,8 +125,16 @@ export class Hub {
     if (!me || !isId(me.id)) return;
     let m; try { m = JSON.parse(data); } catch (_e) { return; }
     if (!m || typeof m !== "object") return;
+    this.last.set(ws, Date.now());
     switch (m.type) {
       case "HEARTBEAT": { try { ws.send('{"type":"PONG"}'); } catch (_e) { /* ignore */ } return; }
+      case "PRESENCE": { // "şu numaralardan hangileri şu an bağlı?"
+        const ids = Array.isArray(m.ids) ? m.ids.filter(isId).slice(0, 200) : [];
+        this.watch.set(ws, ids);
+        const on = ids.filter((id) => id !== me.id && this.liveSockets(id).length > 0);
+        try { ws.send(JSON.stringify({ type: "PRESENCE", on, t: Date.now() })); } catch (_e) { /* ignore */ }
+        return;
+      }
       case "SEND": {
         if (!isId(m.dst) || m.dst === me.id || m.payload === undefined) return;
         if (this.deliverLive(me.id, m.dst, m.payload)) return;
@@ -120,8 +159,8 @@ export class Hub {
     }
   }
 
-  webSocketClose(ws) { try { ws.close(); } catch (_e) { /* ignore */ } }
-  webSocketError(ws) { try { ws.close(); } catch (_e) { /* ignore */ } }
+  webSocketClose(ws) { try { ws.close(); } catch (_e) { /* ignore */ } this.forget(ws); }
+  webSocketError(ws) { try { ws.close(); } catch (_e) { /* ignore */ } this.forget(ws); }
 }
 
 // Anahtar paketi: kimlik anahtarıyla (ECDSA P-256) kendi kendine imzalı olmalı

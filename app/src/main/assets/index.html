@@ -124,6 +124,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .bub.them{align-self:flex-start;background:var(--theirs);border-bottom-left-radius:6px}
 .bub .meta{display:flex;justify-content:flex-end;gap:5px;align-items:center;margin-top:3px;font-size:11px;color:var(--muted);font-weight:600}
 .bub .meta .tick{letter-spacing:-.15em;font-size:13px}
+.bub .meta .fsz{margin-right:auto;opacity:.85}
 .bub .meta .tick.read{color:var(--blue)}
 .typing{align-self:flex-start;color:var(--muted);font-size:13px;padding:4px 10px}
 .composer{display:flex;align-items:flex-end;gap:8px;padding:8px 10px calc(var(--sab) + 10px);background:var(--bg2);border-top:1px solid var(--line)}
@@ -318,6 +319,14 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 .hint{color:var(--muted);font-size:13px;margin:0 0 12px;line-height:1.45}
 
 #call{position:fixed;inset:0;background:#05080f;z-index:70;display:flex;flex-direction:column}
+#btn-call-min{position:absolute;top:calc(var(--sat) + 12px);left:12px;z-index:5;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;display:grid;place-items:center}
+#btn-call-min svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#call.mini{inset:auto;right:12px;bottom:calc(var(--sab) + 96px);width:112px;height:150px;border-radius:16px;overflow:hidden;z-index:58;box-shadow:0 10px 30px rgba(0,0,0,.5);border:2px solid var(--accent);cursor:pointer}
+#call.mini .callinfo,#call.mini .controls,#call.mini .quality,#call.mini #local-video,#call.mini #btn-call-min{display:none}
+#call.mini .audio-hero .avatar{width:54px;height:54px;font-size:20px;box-shadow:none}
+#call.mini .audio-hero .avatar.live{animation:none}
+#mini-timer{display:none;position:absolute;left:0;right:0;bottom:0;z-index:3;background:rgba(0,0,0,.55);color:#fff;font-size:11px;font-weight:800;text-align:center;padding:3px 0}
+#call.mini #mini-timer{display:block}
 #remote-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#05080f}
 #remote-video.contain{object-fit:contain}
 #local-video{position:absolute;top:calc(var(--sat) + 14px);right:14px;width:30vw;max-width:150px;aspect-ratio:3/4;object-fit:cover;border-radius:16px;background:#111;border:2px solid rgba(255,255,255,.18);transform:scaleX(-1);z-index:3}
@@ -408,7 +417,7 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
   <div class="composer">
     <button id="btn-emoji" class="attachbtn" aria-label="Emoji">😊</button>
     <button id="btn-attach" class="attachbtn" aria-label="Dosya ekle"><svg viewBox="0 0 24 24"><path d="M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.8-8.8a3.7 3.7 0 0 1 5.2 5.2l-8.8 8.8a1.8 1.8 0 0 1-2.6-2.6l8.1-8.1"/></svg></button>
-    <textarea id="input" rows="1" placeholder="Mesaj yaz"></textarea>
+    <textarea id="input" rows="1" placeholder="Mesaj yaz" enterkeyhint="send"></textarea>
     <div id="rec-bar" class="recbar hidden"><span class="rdot"></span><span class="rtime" id="rec-time">0:00</span><div class="lvl" id="rec-lvl"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><button id="rec-cancel" class="rcancel">İptal</button></div>
     <button id="btn-mic" class="micbtn" aria-label="Sesli mesaj"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
     <button id="btn-send" class="sendbtn hidden" aria-label="Gönder"><svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></button>
@@ -482,6 +491,8 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 </div>
 
 <div id="call" class="hidden">
+  <button id="btn-call-min" aria-label="Küçült"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  <div id="mini-timer">🔊</div>
   <video id="remote-video" autoplay playsinline></video>
   <div id="audio-hero" class="audio-hero hidden"><div class="avatar" id="call-avatar"></div></div>
   <video id="local-video" autoplay playsinline muted></video>
@@ -541,6 +552,9 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
     <div class="lk" data-sec="wall"><h4 id="lk-wall-title">Duvar kağıdı</h4><div class="walls" id="lk-walls"></div>
       <div class="row" style="display:flex;gap:10px;margin-top:4px"><button id="lk-wall-pick" class="pill">🖼️ Galeriden seç</button><button id="lk-wall-del" class="pill hidden">Kaldır</button></div>
       <input id="lk-wall-file" type="file" accept="image/*" class="hidden"></div>
+    <div class="lk" data-sec="enter"><h4>Enter tuşu</h4><div class="chips" id="lk-enter">
+      <button data-v="send">Mesajı gönderir</button><button data-v="newline">Yeni satır açar</button>
+    </div><p class="hint" style="margin-top:8px">Gönderir: Enter mesajı yollar, Shift+Enter yeni satır. Yeni satır: Ctrl+Enter yollar.</p></div>
     <div class="lk" data-sec="voice"><h4>Sesli mesaj kalitesi</h4><div class="chips" id="lk-voice">
       <button data-v="wav">Kayıpsız (WAV)</button><button data-v="opus">Sıkıştırılmış</button>
     </div><p class="hint" style="margin-top:8px">Kayıpsız: ses hiç sıkıştırılmaz, cihazın ses kaydedicisi gibi (dakikası ≈ 5,7 MB). Sıkıştırılmış: yüksek kalite Opus 192 kb/s (dakikası ≈ 1,4 MB).</p></div>
@@ -577,8 +591,8 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
     <p class="hint">İkiniz aynı anda, senkron izlersiniz: biri durdurunca ikisinde durur, ileri sarınca ikisinde sarar.</p>
     <h4 style="margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Sohbetteki videolar</h4>
     <div class="wpick" id="w-pick"></div>
-    <h4 style="margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">YouTube</h4>
-    <div class="wrow"><input id="w-yturl" class="field" placeholder="YouTube linkini yapıştır" autocapitalize="off" autocomplete="off"><button id="w-ytgo">Başlat</button></div>
+    <h4 style="margin:0 0 8px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Link (YouTube ya da doğrudan video)</h4>
+    <div class="wrow"><input id="w-yturl" class="field" placeholder="YouTube ya da video linki yapıştır" autocapitalize="off" autocomplete="off"><button id="w-ytgo">Başlat</button></div>
     <div class="actions"><button id="w-cancel" class="ghost">Vazgeç</button></div>
   </div>
 </div>
@@ -651,7 +665,7 @@ const NATIVE = !!(window.Android && typeof window.Android.notify === 'function')
 const isForeground = () => { try { return NATIVE ? !!Android.isForeground() : document.visibilityState === 'visible'; } catch (e) { return true; } };
 const BOT_CODE = '0000000000'; // demo kişi — gerçek bir numara olamaz, çakışmaz
 const isBot = c => c === BOT_CODE;
-const isOnline = code => isBot(code) || !!S.online[code];
+const isOnline = code => isBot(code) || !!S.online[code] || !!(S.srvOn[code] && Date.now() - S.srvOn[code] < 50000);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 
@@ -686,6 +700,7 @@ const S = {
   links: {}, online: {}, typingT: {}, earlyIce: {}, botTimers: [], probed: {},
   activeChat: null, call: null, incoming: null, lastTypingSent: 0,
   ui: Object.assign({ theme: 'dark', fs: 'orta', wall: 'yok', walls: {}, voice: 'wav', spd: 1 }, load('yy_ui', {})),
+  srvOn: {}, // sunucunun 'bağlı' dediği kişiler (zaman damgası)
   q: '', qIdx: -1, hq: ''
 };
 const saveUI = () => save('yy_ui', S.ui);
@@ -782,7 +797,7 @@ async function refreshIce(force) {
 }
 function renderHome() {
   if (!S.me) return;
-  if (S.call && !isBot(S.call.code)) { S.homeDirty = true; return; } // arama sırasında ağır çizim yok
+  if (S.call && !S.call.mini && !isBot(S.call.code)) { S.homeDirty = true; return; } // tam ekran arama sırasında ağır çizim yok
   const box = $('#contacts');
   if (!S.contacts.length) {
     box.innerHTML = `<div class="empty"><b>Rehberinden kişi ekle</b>“+” ile telefon rehberinden seç ya da numarayı yaz. Yüz Yüze kullananlar yeşil nokta ile ayrı bölümde görünür.</div>`;
@@ -893,23 +908,50 @@ $('#chat-banner').addEventListener('click', e => {
 });
 function renderChat() {
   const code = S.activeChat; if (!code) return;
-  if (S.call && !isBot(S.call.code)) { S.chatDirty = true; return; }
+  if (S.call && !S.call.mini && !isBot(S.call.code)) { S.chatDirty = true; return; }
   const list = S.chats[code] || []; const box = $('#messages'); let html = ''; let prevT = 0;
   if (!isBot(code)) { const ctE = findContact(code); html += (ctE && ctE.ek) ? `<div class="sys lock">🔒 Mesajlar, dosyalar ve aramalar uçtan uca şifreli. Anahtarlar yalnızca iki cihazda; sunucu dahil kimse okuyamaz.</div>` : `<div class="sys lock warn">🔓 Şifreleme anahtarı henüz alınmadı. ${esc(displayName(code))} uygulamayı güncelleyip açınca mesajlar şifrelenir.</div>`; }
   else html += `<div class="sys lock">🔒 Gerçek kişilerle tüm mesajlar, dosyalar ve aramalar uçtan uca şifrelidir.</div>`;
+  const items = [{ key: 'lock', html }]; let dayN = 0;
   list.forEach(m => {
-    if (!prevT || !sameDay(prevT, m.t)) html += `<div class="day">${fmtDay(m.t)}</div>`; prevT = m.t;
-    if (m.from === 'sys') { html += `<div class="sys${m.nudge ? ' nudge' : ''}">${esc(m.text)} · ${fmtTime(m.t)}</div>`; return; }
-    const tick = (m.plain ? '<span class="tick" title="Şifresiz gönderildi">🔓</span>' : '') + (m.from === 'me' ? (m.status === 'pending' ? '<span class="tick">⏱</span>' : m.status === 'sent' ? '<span class="tick">✓</span>' : `<span class="tick ${m.status === 'read' ? 'read' : ''}">✓✓</span>`) : '');
-    if (m.game) { html += `<div class="bub game ${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${gameCardHTML(m)}<div class="meta">${fmtTime(m.t)}</div></div>`; return; }
-    if (m.watch) { html += `<div class="bub watch ${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${watchCardHTML(m)}<div class="meta">${fmtTime(m.t)}</div></div>`; return; }
-    if (m.file) { html += `<div class="bub file ${m.file.kind === 'audio' ? 'aud ' : ''}${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${fileBubble(m)}<div class="meta">${fmtTime(m.t)}${tick}</div></div>`; return; }
-    html += `<div class="bub ${m.from === 'me' ? 'me' : 'them'}${!S.q && isEmojiOnly(m.text) ? ' big' : ''}" data-mid="${m.id}">${hlq(m.text, S.q)}<div class="meta">${fmtTime(m.t)}${tick}</div></div>`;
+    if (!prevT || !sameDay(prevT, m.t)) items.push({ key: 'day' + (dayN++), html: `<div class="day">${fmtDay(m.t)}</div>` }); prevT = m.t;
+    let h;
+    if (m.from === 'sys') h = `<div class="sys${m.nudge ? ' nudge' : ''}" data-mid="${m.id}">${esc(m.text)} · ${fmtTime(m.t)}</div>`;
+    else {
+      const tick = (m.plain ? '<span class="tick" title="Şifresiz gönderildi">🔓</span>' : '') + (m.from === 'me' ? (m.status === 'pending' ? '<span class="tick">⏱</span>' : m.status === 'sent' ? '<span class="tick">✓</span>' : `<span class="tick ${m.status === 'read' ? 'read' : ''}">✓✓</span>`) : '');
+      if (m.game) h = `<div class="bub game ${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${gameCardHTML(m)}<div class="meta">${fmtTime(m.t)}</div></div>`;
+      else if (m.watch) h = `<div class="bub watch ${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${watchCardHTML(m)}<div class="meta">${fmtTime(m.t)}</div></div>`;
+      else if (m.file) h = `<div class="bub file ${m.file.kind === 'audio' ? 'aud ' : ''}${m.from === 'me' ? 'me' : 'them'}" data-mid="${m.id}">${fileBubble(m)}<div class="meta">${m.file.kind !== 'file' && m.file.kind !== 'audio' ? `<span class="fsz">${fmtSize(m.file.size)}${m.file.w ? ' · ' + m.file.w + '×' + m.file.h : ''}</span>` : ''}${fmtTime(m.t)}${tick}</div></div>`;
+      else h = `<div class="bub ${m.from === 'me' ? 'me' : 'them'}${!S.q && isEmojiOnly(m.text) ? ' big' : ''}" data-mid="${m.id}">${hlq(m.text, S.q)}<div class="meta">${fmtTime(m.t)}${tick}</div></div>`;
+    }
+    items.push({ key: m.id, html: h });
   });
-  if (S.typingT[code]) html += `<div class="typing">yazıyor…</div>`;
-  box.innerHTML = html || `<div class="sys">Henüz mesaj yok. İlk mesajı sen yaz.</div>`;
-  box.scrollTop = box.scrollHeight;
+  if (S.typingT[code]) items.push({ key: 'typing', html: `<div class="typing">yazıyor…</div>` });
+  if (!list.length) items.push({ key: 'empty', html: `<div class="sys">Henüz mesaj yok. İlk mesajı sen yaz.</div>` });
+  const switched = box.dataset.code !== code; box.dataset.code = code;
+  const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 160;
+  const last = list[list.length - 1];
+  reconcile(box, items, switched);
+  if (switched || nearBottom || (last && last.from === 'me' && Date.now() - last.t < 3000)) box.scrollTop = box.scrollHeight;
   hydrateFiles();
+}
+/* Anahtarlı yeniden çizim: değişmeyen mesaj öğeleri yerinde kalır (oynayan video/ses kesilmez) */
+const nodeHTML = new WeakMap();
+function mkNode(it) { const t = document.createElement('div'); t.innerHTML = it.html; const el = t.firstElementChild || document.createElement('div'); el.dataset.key = it.key; nodeHTML.set(el, it.html); return el; }
+function keepMedia(oldEl, nu) { const ov = oldEl.querySelector('video.fvid'); const nv = nu.querySelector('video.fvid'); if (ov && nv && ov.dataset.fid === nv.dataset.fid && (ov.currentTime > 0 || !ov.paused)) nv.replaceWith(ov); }
+function reconcile(box, items, full) {
+  if (full) { box.innerHTML = items.map(i => i.html).join(''); let k = 0; for (const el of box.children) { if (items[k]) { el.dataset.key = items[k].key; nodeHTML.set(el, items[k].html); } k++; } return; }
+  const byKey = new Map(); for (const el of box.children) byKey.set(el.dataset.key, el);
+  const keys = new Set(items.map(i => i.key));
+  let cursor = box.firstElementChild;
+  for (const it of items) {
+    while (cursor && !keys.has(cursor.dataset.key)) { const n = cursor.nextElementSibling; cursor.remove(); cursor = n; } // silinmiş öğeler
+    const ex = byKey.get(it.key);
+    if (ex && ex !== cursor) return reconcile(box, items, true); // sıra değişmiş: tam çizim
+    if (ex) { if (nodeHTML.get(ex) !== it.html) { const nu = mkNode(it); keepMedia(ex, nu); ex.replaceWith(nu); cursor = nu.nextElementSibling; } else cursor = ex.nextElementSibling; byKey.delete(it.key); }
+    else box.insertBefore(mkNode(it), cursor);
+  }
+  for (const el of byKey.values()) el.remove();
 }
 const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(0) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const fmtSec = s => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -982,7 +1024,7 @@ $('#messages').addEventListener('click', async e => {
 function updateBubble(code, mid) {
   if (S.activeChat !== code) return;
   const m = (S.chats[code] || []).find(x => x.id === mid); const el = $('#messages').querySelector(`.bub.file[data-mid="${mid}"]`);
-  if (!m || !el) return; const meta = el.querySelector('.meta'); el.innerHTML = fileBubble(m) + (meta ? meta.outerHTML : ''); hydrateFiles();
+  if (!m || !el) return; const meta = el.querySelector('.meta'); el.innerHTML = fileBubble(m) + (meta ? meta.outerHTML : ''); nodeHTML.delete(el); hydrateFiles();
 }
 /* ---------- Görüntüleyici ---------- */
 function openViewer(m) { const url = objUrls[m.file.fid]; if (!url) return; showViewer(url, m.file.name || (m.file.kind === 'image' ? 'Fotoğraf' : 'Video'), m.file.kind, () => saveFileToDevice(m)); }
@@ -1026,7 +1068,7 @@ const CHUNK = 1048576, MAX_FILE = 300 * 1048576;
 const randHex = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, '0')).join('');
 const b64u8 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 function ivFor(ivp, i) { const iv = new Uint8Array(12); iv.set(b64u8(ivp).subarray(0, 8), 0); new DataView(iv.buffer).setUint32(8, i); return iv; }
-function msgPayload(m) { const p = { type: 'msg', id: m.id, text: m.text || '', t: m.t }; if (m.file) p.file = { fid: m.file.fid, name: m.file.name, mime: m.file.mime, size: m.file.size, kind: m.file.kind, key: m.file.key, ivp: m.file.ivp, chunks: m.file.chunks, w: m.file.w, h: m.file.h, thumb: m.file.thumb, dur: m.file.dur || 0 }; return p; }
+function msgPayload(m) { const p = { type: 'msg', id: m.id, text: m.text || '', t: m.t }; if (m.file) p.file = { fid: m.file.fid, name: m.file.name, mime: m.file.mime, size: m.file.size, kind: m.file.kind, key: m.file.key, ivp: m.file.ivp, chunks: m.file.chunks, w: m.file.w, h: m.file.h, thumb: m.file.thumb, dur: m.file.dur || 0, q: m.file.q || '' }; return p; }
 function loadImg(blob) { return new Promise((res, rej) => { const u = URL.createObjectURL(blob); const im = new Image(); im.onload = () => { URL.revokeObjectURL(u); res(im); }; im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u; }); }
 function canvasBlob(cv, type, q) { return new Promise(res => cv.toBlob(b => res(b), type, q)); }
 /* Kalite seçenekleri: 'orig' dosyaya hiç dokunmaz (kalite kaybı yok) */
@@ -1112,11 +1154,15 @@ async function showQualitySheet(items) {
   try { vidInfo = await Promise.all(vids.slice(0, 10).map(async i => { const r = await videoInfo(i.file); return { size: i.file.size, ...(r || { w: 0, h: 0, dur: 0 }) }; })); } catch (e) {}
   if (!qPending || qPending.items !== items) return;
   const d0 = first.kind === 'video' ? vidInfo[0] : imgInfo[0]; if (d0 && d0.w) $('#q-dims').textContent = ` · ${d0.w}×${d0.h}${d0.dur ? ' · ' + Math.round(d0.dur) + ' sn' : ''}`;
+  // Tek fotoğrafta gerçek boyut: her seçenek için gerçekten kodla
+  let real = null;
+  if (imgs.length === 1 && !vids.length) { real = {}; for (const o of Q_IMAGE) { try { const r = await processImage(imgs[0].file, o); real[o.id] = { size: r.blob.size, w: r.w, h: r.h }; } catch (e) {} } if (!qPending || qPending.items !== items) return; }
   const est = (kind, q) => {
-    if (kind === 'image') return imgInfo.reduce((a, f) => { if (!q.max || !f.px) return a + f.size; const sc = Math.min(1, (q.max * q.max) / f.px); return a + (sc >= 1 ? f.size : Math.min(f.size, Math.max(40000, f.px * sc * (q.q >= 0.9 ? 0.4 : q.q >= 0.85 ? 0.28 : 0.2)))); }, 0);
+    if (kind === 'image') { if (real && real[q.id]) return real[q.id].size; return imgInfo.reduce((a, f) => { if (!q.max || !f.px) return a + f.size; const sc = Math.min(1, (q.max * q.max) / f.px); return a + (sc >= 1 ? f.size : Math.min(f.size, Math.max(40000, f.px * sc * (q.q >= 0.9 ? 0.4 : q.q >= 0.85 ? 0.28 : 0.2)))); }, 0); }
     return vidInfo.reduce((a, f) => a + (!q.max ? f.size : Math.min(f.size, f.dur * (q.br + 96000) / 8 + 50000)), 0);
   };
-  const group = (kind, opts, info) => info.length ? `<div class="qgroup"><h4>${kind === 'image' ? 'Fotoğraf kalitesi' : 'Video kalitesi'}</h4>${opts.map(o => `<button class="qopt ${qPending.sel[kind] === o.id ? 'sel' : ''}" data-kind="${kind}" data-q="${o.id}"><span class="dot"></span><span class="lab">${o.label}<small>${o.sub}</small></span><span class="est">${o.max ? '≈ ' : ''}${fmtSize(est(kind, o))}</span></button>`).join('')}</div>` : '';
+  const dims = (kind, q) => kind === 'image' && real && real[q.id] ? ` · ${real[q.id].w}×${real[q.id].h}` : '';
+  const group = (kind, opts, info) => info.length ? `<div class="qgroup"><h4>${kind === 'image' ? 'Fotoğraf kalitesi' : 'Video kalitesi'}</h4>${opts.map(o => `<button class="qopt ${qPending.sel[kind] === o.id ? 'sel' : ''}" data-kind="${kind}" data-q="${o.id}"><span class="dot"></span><span class="lab">${o.label}<small>${o.sub}</small></span><span class="est">${o.max && !(real && real[o.id]) ? '≈ ' : ''}${fmtSize(est(kind, o))}${dims(kind, o)}</span></button>`).join('')}</div>` : '';
   $('#q-groups').innerHTML = group('image', Q_IMAGE, imgInfo) + group('video', Q_VIDEO, vidInfo);
 }
 $('#q-groups').addEventListener('click', e => { const b = e.target.closest('.qopt'); if (!b || !qPending) return; qPending.sel[b.dataset.kind] = b.dataset.q; qSet(b.dataset.kind, b.dataset.q); $('#q-groups').querySelectorAll(`.qopt[data-kind="${b.dataset.kind}"]`).forEach(x => x.classList.toggle('sel', x === b)); });
@@ -1136,6 +1182,7 @@ function videoThumb(file) {
   });
 }
 async function sendFile(file, kind, q, extra) {
+  extra = Object.assign({}, extra || {}, q && q.id ? { q: q.id } : {});
   const code = S.activeChat; if (!code || !file) return;
   if (file.size > MAX_FILE) return toast('Dosya 300 MB sınırını aşıyor');
   if (!isBot(code) && (!T || !T.ready)) return toast('Dosya göndermek için bağlantı gerekir');
@@ -1154,6 +1201,7 @@ async function sendFile(file, kind, q, extra) {
       const r = await videoThumb(file); if (r) { thumb = r.thumb; w = r.w; h = r.h; msg.file.thumb = thumb; }
       if (q && q.max) {
         const info = await videoInfo(file);
+        if (info && Math.max(info.w, info.h) <= q.max + 16) toast(`Video zaten ${Math.max(info.w, info.h) >= 1200 ? '720p' : 'küçük'}, olduğu gibi gönderiliyor`);
         if (info && Math.max(info.w, info.h) > q.max + 16) {
           msg.phase = 'sıkıştırılıyor'; updateBubble(code, msg.id);
           try {
@@ -1220,7 +1268,7 @@ function validFile(f) {
   const chunks = Number(f.chunks), size = Number(f.size); if (!(chunks >= 1 && chunks <= 300) || !(size > 0 && size <= MAX_FILE)) return null;
   if (typeof f.key !== 'string' || f.key.length !== 44 || typeof f.ivp !== 'string' || f.ivp.length !== 12) return null;
   const kind = ['image', 'video', 'file', 'audio'].includes(f.kind) ? f.kind : 'file';
-  return { fid: f.fid, name: String(f.name || '').slice(0, 120), mime: String(f.mime || 'application/octet-stream').slice(0, 80), size, kind, key: f.key, ivp: f.ivp, chunks, w: Number(f.w) || 0, h: Number(f.h) || 0, thumb: isPhoto(f.thumb) && f.thumb.length < 9000 ? f.thumb : '', dur: Math.min(7200, Number(f.dur) || 0) };
+  return { fid: f.fid, name: String(f.name || '').slice(0, 120), mime: String(f.mime || 'application/octet-stream').slice(0, 80), size, kind, key: f.key, ivp: f.ivp, chunks, w: Number(f.w) || 0, h: Number(f.h) || 0, thumb: isPhoto(f.thumb) && f.thumb.length < 9000 ? f.thumb : '', dur: Math.min(7200, Number(f.dur) || 0), q: ['orig', 'high', 'mid', 'low', '720', '480'].includes(String(f.q)) ? String(f.q) : '' };
 }
 /* ---------- Görünüm: tema, yazı boyutu, duvar kağıdı ---------- */
 const FS = { kucuk: 14, orta: 15.5, buyuk: 17.5, cokbuyuk: 20 };
@@ -1271,6 +1319,7 @@ async function paintLook() {
   $$('#lk-theme button').forEach(b => b.classList.toggle('sel', b.dataset.v === (S.ui.theme || 'dark')));
   $$('#lk-fs button').forEach(b => b.classList.toggle('sel', b.dataset.v === (S.ui.fs || 'orta')));
   $$('#lk-voice button').forEach(b => b.classList.toggle('sel', b.dataset.v === (S.ui.voice || 'wav')));
+  $$('#lk-enter button').forEach(b => b.classList.toggle('sel', b.dataset.v === (S.ui.enter || 'send')));
   const cur = curWall(); const customId = lookTarget ? 'custom:' + lookTarget : 'custom:global';
   const hasCustom = !!(await idbGet(customId));
   let html = lookTarget ? `<button class="none" data-w="">Genel ayar</button>` : '';
@@ -1287,6 +1336,7 @@ $('#sheet-look').addEventListener('click', e => { if (e.target === $('#sheet-loo
 $('#lk-theme').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.theme = b.dataset.v; saveUI(); applyTheme(); paintLook(); });
 $('#lk-fs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.fs = b.dataset.v; saveUI(); applyTheme(); paintLook(); });
 $('#lk-voice').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.voice = b.dataset.v; saveUI(); paintLook(); });
+$('#lk-enter').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.ui.enter = b.dataset.v; saveUI(); $('#input').setAttribute('enterkeyhint', S.ui.enter === 'send' ? 'send' : 'enter'); paintLook(); });
 $('#lk-walls').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; setWall(b.dataset.w); });
 $('#lk-wall-pick').addEventListener('click', () => $('#lk-wall-file').click());
 $('#lk-wall-file').addEventListener('change', async e => {
@@ -1300,7 +1350,7 @@ $('#lk-wall-file').addEventListener('change', async e => {
   } catch (err) { toast('Görsel açılamadı'); }
 });
 $('#lk-wall-del').addEventListener('click', async () => { const id = lookTarget ? 'custom:' + lookTarget : 'custom:global'; await idbDel(id); if (objUrls[id]) { URL.revokeObjectURL(objUrls[id]); delete objUrls[id]; } if (curWall() === id) setWall(lookTarget ? '' : 'yok'); else paintLook(); });
-applyTheme();
+applyTheme(); $('#input').setAttribute('enterkeyhint', (S.ui.enter || 'send') === 'send' ? 'send' : 'enter');
 /* ---------- Emoji paneli ---------- */
 const EMOJI = {
   '😀': { n: 'Yüzler', s: '😀😃😄😁😆😅🤣😂🙂🙃😉😊😇🥰😍🤩😘😗😚😙🥲😋😛😜🤪😝🤑🤗🤭🤫🤔🤐🤨😐😑😶😏😒🙄😬🤥😌😔😪🤤😴😷🤒🤕🤢🤮🤧🥵🥶🥴😵🤯🤠🥳🥸😎🤓🧐😕😟🙁☹️😮😯😲😳🥺😦😧😨😰😥😢😭😱😖😣😞😓😩😫🥱😤😡😠🤬😈👿💀☠️💩🤡👹👺👻👽👾🤖😺😸😹😻😼😽🙀😿😾' },
@@ -1429,7 +1479,7 @@ function watchCardHTML(m) {
   else if (st === 'live') { sub = 'Birlikte izleniyor'; btns = `<button data-wact="open">İzlemeye dön</button>`; }
   else if (st === 'declined') sub = 'Reddedildi';
   else sub = 'İzleme bitti' + (m.watch.mins ? ` · ${m.watch.mins} dk` : '');
-  return `<div class="gcard"><div class="gico">${m.watch.kind === 'yt' ? '▶️' : '🎬'}</div><div><b>${title}</b><small>${sub}</small>${btns ? `<div class="gbtns">${btns}</div>` : ''}</div></div>`;
+  return `<div class="gcard"><div class="gico">${m.watch.kind === 'yt' ? '▶️' : m.watch.kind === 'url' ? '🔗' : '🎬'}</div><div><b>${title}</b><small>${sub}</small>${btns ? `<div class="gbtns">${btns}</div>` : ''}</div></div>`;
 }
 function watchSend(d) { if (!W) return false; return linkSend(W.code, Object.assign({ type: 'watch', id: W.id }, d)); }
 function watchChanged() { if (W && S.activeChat === W.code) renderChat(); renderHome(); paintWatch(); }
@@ -1445,9 +1495,12 @@ function startWatch(src) {
 function onWatchMsg(code, d) {
   if (!d || typeof d.id !== 'string') return;
   if (d.a === 'invite') {
-    if (!d.src || !['file', 'yt'].includes(d.src.kind)) return;
+    if (!d.src || !['file', 'yt', 'url'].includes(d.src.kind)) return;
     if (W && W.state !== 'ended' && W.state !== 'declined') { linkSend(code, { type: 'watch', id: d.id, a: 'decline', busy: 1 }); return; }
-    const src = { kind: d.src.kind, name: String(d.src.name || '').slice(0, 120) }; if (src.kind === 'file') { src.fid = String(d.src.fid || ''); if (!/^[0-9a-f]{32}$/.test(src.fid)) return; } else { src.vid = ytId(d.src.vid); if (!src.vid) return; }
+    const src = { kind: d.src.kind, name: String(d.src.name || '').slice(0, 120) };
+    if (src.kind === 'file') { src.fid = String(d.src.fid || ''); if (!/^[0-9a-f]{32}$/.test(src.fid)) return; }
+    else if (src.kind === 'yt') { src.vid = ytId(d.src.vid); if (!src.vid) return; }
+    else { src.url = String(d.src.url || '').slice(0, 1000); if (!/^https?:\/\//i.test(src.url)) return; }
     W = S.watches[d.id] = { id: d.id, code, src, host: false, state: 'invite', playing: false, t: Date.now() };
     addMsg(code, { id: 'wm' + d.id, from: 'them', text: '', t: Date.now(), watch: { id: d.id, code, kind: src.kind, name: src.name }, seen: S.activeChat === code && isForeground() });
     if (!(S.activeChat === code && isForeground())) { S.unread[code] = (S.unread[code] || 0) + 1; save('yy_unread', S.unread); renderHome(); notify(displayName(code), '📺 Birlikte izleme daveti: ' + (src.name || 'video'), code); }
@@ -1478,16 +1531,49 @@ function sendSync(a) { if (!W || W.state !== 'live') return; watchSend({ a, pos:
 let tickT = null;
 function startTicks() { clearInterval(tickT); tickT = setInterval(() => { if (W && W.state === 'live' && W.host && WP.ready) watchSend({ a: 'tick', pos: wpPos(), at: Date.now(), playing: wpPlaying() }); }, 4000); }
 /* --- oynatıcı soyutlaması (video etiketi ya da YouTube) --- */
-function wpPlaying() { if (WP.kind === 'yt') { try { return WP.yt && WP.yt.getPlayerState && WP.yt.getPlayerState() === 1; } catch (e) { return false; } } const v = $('#w-video'); return !v.paused && !v.ended; }
-function wpPos() { if (WP.kind === 'yt') { try { return WP.yt && WP.yt.getCurrentTime ? WP.yt.getCurrentTime() : 0; } catch (e) { return 0; } } return $('#w-video').currentTime || 0; }
-function wpDur() { if (WP.kind === 'yt') { try { return WP.yt && WP.yt.getDuration ? WP.yt.getDuration() : 0; } catch (e) { return 0; } } const d = $('#w-video').duration; return isFinite(d) ? d : 0; }
-function wpPlay() { if (WP.kind === 'yt') { try { WP.yt.playVideo(); } catch (e) {} } else $('#w-video').play().catch(() => {}); }
-function wpPause() { if (WP.kind === 'yt') { try { WP.yt.pauseVideo(); } catch (e) {} } else $('#w-video').pause(); }
-function wpSeek(t) { if (WP.kind === 'yt') { try { WP.yt.seekTo(t, true); } catch (e) {} } else { try { $('#w-video').currentTime = t; } catch (e) {} } }
+/* YouTube: çerçeveyle doğrudan postMessage protokolü (harici betik gerekmez; iframe_api'nin yaptığı da budur) */
+const YT_HOSTS = ['https://www.youtube.com', 'https://www.youtube-nocookie.com'];
+WP.ytS = { state: -1, time: 0, dur: 0, at: 0, ready: false, err: 0 };
+function ytCmd(func, args) { try { const f = document.getElementById('w-ytf'); if (f && f.contentWindow) f.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), '*'); } catch (e) {} }
+window.addEventListener('message', e => {
+  if (!YT_HOSTS.includes(e.origin) || WP.kind !== 'yt') return;
+  let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; }
+  if (!d || typeof d !== 'object') return;
+  const s = WP.ytS; s.alive = Date.now();
+  if (d.event === 'onReady') { s.ready = true; }
+  else if (d.event === 'infoDelivery' && d.info) {
+    const i = d.info;
+    if (typeof i.duration === 'number') s.dur = i.duration;
+    if (typeof i.currentTime === 'number') {
+      // YouTube'un kendi çubuğundan sarma: beklenen konumdan 1.5 sn'den fazla sapma
+      const exp = s.time + (s.state === 1 ? (Date.now() - s.at) / 1000 : 0);
+      if (s.at && Math.abs(i.currentTime - exp) > 1.5 && Date.now() > WP.suppress && W && W.state === 'live') { s.time = i.currentTime; s.at = Date.now(); sendSync('seek'); }
+      else { s.time = i.currentTime; s.at = Date.now(); }
+    }
+    if (typeof i.playerState === 'number' && i.playerState !== s.state) ytState(i.playerState);
+    s.ready = true;
+  }
+  else if (d.event === 'onStateChange') ytState(Number(d.info));
+  else if (d.event === 'onError') { s.err = Number(d.info) || 1; }
+});
+function ytState(st) {
+  const s = WP.ytS; const prev = s.state; s.state = st; s.at = Date.now();
+  if (!W || W.state !== 'live' || prev === st) return;
+  if (Date.now() < WP.suppress) { paintWatch(); return; }
+  if (st === 1) { W.playing = true; sendSync('play'); } else if (st === 2) { W.playing = false; sendSync('pause'); }
+  paintWatch();
+}
+function wpPlaying() { if (WP.kind === 'yt') return WP.ytS.state === 1; const v = $('#w-video'); return !v.paused && !v.ended; }
+function wpPos() { if (WP.kind === 'yt') { const s = WP.ytS; return Math.max(0, s.time + (s.state === 1 && s.at ? (Date.now() - s.at) / 1000 : 0)); } return $('#w-video').currentTime || 0; }
+function wpDur() { if (WP.kind === 'yt') return WP.ytS.dur || 0; const d = $('#w-video').duration; return isFinite(d) ? d : 0; }
+function wpPlay() { if (WP.kind === 'yt') ytCmd('playVideo'); else $('#w-video').play().catch(() => {}); }
+function wpPause() { if (WP.kind === 'yt') ytCmd('pauseVideo'); else $('#w-video').pause(); }
+function wpSeek(t) { if (WP.kind === 'yt') { WP.ytS.time = t; WP.ytS.at = Date.now(); ytCmd('seekTo', [t, true]); } else { try { $('#w-video').currentTime = t; } catch (e) {} } }
+const YT_ERR = { 2: 'geçersiz video kimliği', 5: 'oynatıcı hatası', 100: 'video bulunamadı ya da gizli', 101: 'sahibi uygulama içinde oynatmaya izin vermemiş', 150: 'sahibi uygulama içinde oynatmaya izin vermemiş', 153: 'YouTube bu uygulamadan oynatmayı reddetti' };
 async function loadPlayer() {
   WP.ready = false; WP.kind = W.src.kind; const v = $('#w-video'), y = $('#w-yt'), msg = $('#w-msg');
   v.classList.add('hidden'); y.classList.add('hidden'); msg.classList.remove('hidden'); msg.textContent = 'Yükleniyor…';
-  if (WP.yt) { try { WP.yt.destroy(); } catch (e) {} WP.yt = null; }
+  WP.ytS = { state: -1, time: 0, dur: 0, at: 0, ready: false, err: 0, alive: 0 };
   if (W.src.kind === 'file') {
     let rec = await idbGet(W.src.fid);
     if (!rec) { const m = (S.chats[W.code] || []).find(x => x.file && x.file.fid === W.src.fid); if (!m) { msg.textContent = 'Video bu cihazda yok'; return; } msg.textContent = 'Video indiriliyor…'; await downloadFile(W.code, m.id); rec = await idbGet(W.src.fid); if (!rec) { msg.textContent = 'Video indirilemedi'; return; } }
@@ -1496,26 +1582,34 @@ async function loadPlayer() {
     await new Promise(res => { v.onloadedmetadata = res; v.onerror = res; setTimeout(res, 6000); });
     msg.classList.add('hidden'); WP.ready = true; watchSend({ a: 'ready' }); paintWatch(); return;
   }
-  y.classList.remove('hidden'); y.innerHTML = '<div id="w-ytp"></div>';
-  try {
-    await loadYT();
-    await new Promise((res, rej) => {
-      const tm = setTimeout(() => rej(new Error('zaman aşımı')), 15000);
-      WP.yt = new YT.Player('w-ytp', { videoId: W.src.vid, playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, disablekb: 1, fs: 0, origin: location.origin }, events: {
-        onReady: () => { clearTimeout(tm); res(); },
-        onError: e => { clearTimeout(tm); rej(new Error('YouTube hata ' + (e && e.data))); },
-        onStateChange: e => { if (!W || W.state !== 'live') return; if (Date.now() < WP.suppress) return; if (e.data === 1) { W.playing = true; sendSync('play'); paintWatch(); } else if (e.data === 2) { W.playing = false; sendSync('pause'); paintWatch(); } }
-      } });
-    });
-    msg.classList.add('hidden'); WP.ready = true; watchSend({ a: 'ready' }); paintWatch();
-  } catch (e) { msg.textContent = 'YouTube yüklenemedi (' + e.message + '). Bu video gömülmeye kapalı olabilir; başka bir link dene ya da sohbetteki bir videoyu seç.'; }
+  if (W.src.kind === 'url') { // doğrudan video/ses linki (mp4, webm, mp3…)
+    v.src = W.src.url; v.classList.remove('hidden');
+    const ok = await new Promise(res => { v.onloadedmetadata = () => res(true); v.onerror = () => res(false); setTimeout(() => res(!!v.duration), 15000); });
+    if (!ok) { msg.textContent = 'Bu link açılamadı. Doğrudan video dosyası linki olmalı (…mp4 gibi) ve site dışarıdan oynatmaya izin vermeli.'; return; }
+    msg.classList.add('hidden'); WP.ready = true; watchSend({ a: 'ready' }); paintWatch(); return;
+  }
+  y.classList.remove('hidden'); y.innerHTML = '';
+  WP.ytS = { state: -1, time: 0, dur: 0, at: 0, ready: false, err: 0, alive: 0 };
+  const f = document.createElement('iframe'); f.id = 'w-ytf'; f.allow = 'autoplay; encrypted-media; picture-in-picture'; f.setAttribute('allowfullscreen', ''); f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  const org = /^https?:/.test(location.origin) ? '&origin=' + encodeURIComponent(location.origin) : '';
+  f.src = `https://www.youtube.com/embed/${W.src.vid}?enablejsapi=1&playsinline=1&controls=1&rel=0&modestbranding=1&fs=0&iv_load_policy=3${org}`;
+  y.appendChild(f);
+  // Oynatıcı yüklenince dinlemeye başla (resmi API de bunu yapar): cevap gelene kadar "listening" yolla
+  let tries = 0; const lis = setInterval(() => { if (WP.kind !== 'yt' || !document.getElementById('w-ytf') || WP.ytS.alive || tries++ > 60) { clearInterval(lis); return; } try { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} }, 400);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 20000 && W && W.src.kind === 'yt') { if (WP.ytS.err) break; if (WP.ytS.ready || WP.ytS.alive) break; await wait(250); }
+  if (!W || W.src.kind !== 'yt') return;
+  if (WP.ytS.err) { msg.textContent = `YouTube bu videoyu oynatmadı (hata ${WP.ytS.err}: ${YT_ERR[WP.ytS.err] || 'bilinmiyor'}). Başka bir video dene ya da videoyu indirip sohbete gönder; dosyadan izleme her zaman çalışır.`; return; }
+  if (!WP.ytS.alive) { msg.textContent = 'YouTube oynatıcısı cevap vermedi (20 sn). İnternet bağlantısını kontrol et; önizleme (Claude içi) ortamında YouTube çerçevesi engelleniyor olabilir, telefonda dene.'; return; }
+  // süre bilgisini iste
+  ytCmd('getDuration'); setTimeout(() => ytCmd('getDuration'), 1500);
+  msg.classList.add('hidden'); WP.ready = true; watchSend({ a: 'ready' }); paintWatch();
 }
-function loadYT() { return new Promise((res, rej) => { if (window.YT && YT.Player) return res(); const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { prev && prev(); res(); }; if (!document.getElementById('yt-api')) { const s = document.createElement('script'); s.id = 'yt-api'; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => rej(new Error('bağlantı yok')); document.head.appendChild(s); } setTimeout(() => rej(new Error('API yüklenemedi')), 12000); }); }
 /* --- ekran --- */
 const ICON_WPLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>', ICON_WPAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
 function openWatch() { if (!W) return; $('#watch-ov').classList.remove('hidden'); $('#watch-pill').classList.add('hidden'); if (!WP.ready || WP.srcId !== W.id) { WP.srcId = W.id; loadPlayer(); } paintWatch(); startTicks(); clearInterval(WP.uiT); WP.uiT = setInterval(paintTime, 400); }
 function minimizeWatch() { $('#watch-ov').classList.add('hidden'); if (W && W.state === 'live') $('#watch-pill').classList.remove('hidden'); }
-function closeWatch(silent) { $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} if (WP.yt) { try { WP.yt.destroy(); } catch (e) {} WP.yt = null; } $('#w-yt').innerHTML = ''; WP.ready = false; WP.srcId = null; }
+function closeWatch(silent) { $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} $('#w-yt').innerHTML = ''; WP.kind = null; WP.ready = false; WP.srcId = null; }
 function endWatch(byMe, remote) {
   if (!W) return; const w = W; const wasLive = w.state === 'live'; if (byMe && w.state !== 'ended') watchSend({ a: 'end' });
   w.state = 'ended'; const mins = Math.max(1, Math.round((Date.now() - w.t) / 60000));
@@ -1525,7 +1619,7 @@ function endWatch(byMe, remote) {
 }
 function paintWatch() {
   if (!W) return; const name = displayName(W.code);
-  $('#w-title').textContent = W.src.name || (W.src.kind === 'yt' ? 'YouTube' : 'Video');
+  $('#w-title').textContent = W.src.name || (W.src.kind === 'yt' ? 'YouTube' : W.src.kind === 'url' ? 'Video linki' : 'Video');
   const sub = $('#w-sub'); sub.className = '';
   if (W.state === 'invite') sub.textContent = W.host ? `${name} davet edildi, bekleniyor…` : 'Davet';
   else if (W.state === 'live') { sub.textContent = W.peerReady ? `${name} ile birlikte izliyorsun` : `${name} yükleniyor…`; sub.className = W.peerReady ? 'on' : ''; }
@@ -1552,7 +1646,19 @@ $('#att-watch').addEventListener('click', () => { $('#sheet-attach').classList.a
 $('#w-cancel').addEventListener('click', () => $('#sheet-watch').classList.add('hidden'));
 $('#sheet-watch').addEventListener('click', e => { if (e.target === $('#sheet-watch')) $('#sheet-watch').classList.add('hidden'); });
 $('#w-pick').addEventListener('click', async e => { const b = e.target.closest('button[data-wmid]'); if (!b) return; const m = (S.chats[S.activeChat] || []).find(x => x.id === b.dataset.wmid); if (!m) return; $('#sheet-watch').classList.add('hidden'); if (!m.have) { toast('Video indiriliyor…'); await downloadFile(S.activeChat, m.id); if (!m.have) return; } startWatch({ kind: 'file', fid: m.file.fid, name: m.file.name || 'Video' }); });
-$('#w-ytgo').addEventListener('click', () => { const id = ytId($('#w-yturl').value); if (!id) return toast('Geçerli bir YouTube linki yapıştır'); $('#sheet-watch').classList.add('hidden'); startWatch({ kind: 'yt', vid: id, name: 'YouTube · ' + id }); });
+function parseWatchLink(u) {
+  u = String(u || '').trim(); if (!u) return null;
+  const id = ytId(u); if (id) return { kind: 'yt', vid: id, name: 'YouTube · ' + id };
+  if (/^https?:\/\/\S+\.(mp4|m4v|webm|mov|mp3|m4a|aac|ogg|oga|wav)(\?\S*)?$/i.test(u)) return { kind: 'url', url: u.slice(0, 1000), name: decodeURIComponent(u.split('/').pop().split('?')[0]).slice(0, 80) };
+  if (/^https?:\/\//i.test(u)) return { kind: 'page', url: u };
+  return null;
+}
+$('#w-ytgo').addEventListener('click', () => {
+  const src = parseWatchLink($('#w-yturl').value);
+  if (!src) return toast('Bir YouTube linki ya da doğrudan video linki yapıştır');
+  if (src.kind === 'page') { ask({ title: 'Bu link senkron oynatılamaz', text: 'Yalnızca YouTube ve doğrudan video dosyası linkleri (…mp4 gibi) uygulama içinde birlikte oynatılabilir. Diğer siteler (Instagram, TikTok, X, diziler…) videolarını dışarıdan kontrol ettirmez.\n\nÇözüm: videoyu telefona indirip 📎 ile sohbete gönder; dosyadan birlikte izleme her kaynakta çalışır.', ok: 'Tamam' }); return; }
+  $('#sheet-watch').classList.add('hidden'); startWatch(src);
+});
 $('#w-yturl').addEventListener('keydown', e => { if (e.key === 'Enter') $('#w-ytgo').click(); });
 function watchAction(w, act) {
   if (act === 'join') { if (w.state !== 'invite' || w.host) return; W = w; w.state = 'live'; watchSend({ a: 'join' }); watchChanged(); openWatch(); }
@@ -1771,7 +1877,9 @@ function showTyping(code) {
   if (S.activeChat === code && !wasShown) { renderChatHead(); renderChat(); }
 }
 $('#btn-send').addEventListener('click', sendMessage);
-$('#input').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); sendMessage(); } });
+$('#btn-send').addEventListener('pointerdown', e => e.preventDefault()); // odak yazı kutusunda kalsın, klavye kapanmasın
+$('#btn-send').addEventListener('mousedown', e => e.preventDefault());
+$('#input').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; const sendOnEnter = (S.ui.enter || 'send') === 'send'; if (sendOnEnter || e.ctrlKey || e.metaKey) { e.preventDefault(); sendMessage(); } });
 function syncComposer() { const has = !!$('#input').value.trim(); $('#btn-send').classList.toggle('hidden', !has); $('#btn-mic').classList.toggle('hidden', has || !!rec); }
 $('#input').addEventListener('input', e => {
   const ta = e.target; ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 130) + 'px'; syncComposer();
@@ -1812,9 +1920,11 @@ function openMsgSheet(mid) {
   const code = S.activeChat; const m = (S.chats[code] || []).find(x => x.id === mid); if (!m) return;
   lpAt = Date.now(); lpMid = mid; try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
   const q = m.file ? fileLabel(m.file) + (m.file.name && m.file.kind !== 'audio' ? ' · ' + m.file.name : '') : m.game ? '🎮 ' + ((S.games[m.game] && GAMES[S.games[m.game].g]) || { name: 'Oyun' }).name : m.watch ? '📺 Birlikte izle · ' + (m.watch.name || '') : m.text;
+  const Q_NAME = { orig: 'Orijinal', high: 'Yüksek', mid: 'Orta', low: 'Düşük', 720: '720p', 480: '480p' };
+  const finfo = m.file ? `<div>Boyut: <b>${fmtSize(m.file.size)}</b>${m.file.w ? ` · <b>${m.file.w}×${m.file.h}</b>` : ''}${m.file.q ? ` · Kalite: <b>${Q_NAME[m.file.q] || m.file.q}</b>` : ''}${m.file.dur ? ` · Süre: <b>${fmtSec(m.file.dur)}</b>` : ''}</div>` : '';
   let info;
-  if (m.from === 'me') info = `<div>Gönderildi: <b>${m.status === 'pending' ? 'bekliyor ⏱' : fmtWhenFull(m.sAt || m.t)}</b></div><div>İletildi: <b>${m.dAt ? fmtWhenFull(m.dAt) : (m.status === 'delivered' || m.status === 'read') ? '✓✓' : '—'}</b></div><div>Okundu: <b>${m.rAt ? fmtWhenFull(m.rAt) : m.status === 'read' ? '✓✓ (mavi)' : '—'}</b></div>`;
-  else info = `<div>Alındı: <b>${fmtWhenFull(m.t)}</b></div><div>Okundu bilgisi karşı tarafa <b>${m.seen ? 'gönderildi' : 'henüz gitmedi'}</b></div>`;
+  if (m.from === 'me') info = finfo + `<div>Gönderildi: <b>${m.status === 'pending' ? 'bekliyor ⏱' : fmtWhenFull(m.sAt || m.t)}</b></div><div>İletildi: <b>${m.dAt ? fmtWhenFull(m.dAt) : (m.status === 'delivered' || m.status === 'read') ? '✓✓' : '—'}</b></div><div>Okundu: <b>${m.rAt ? fmtWhenFull(m.rAt) : m.status === 'read' ? '✓✓ (mavi)' : '—'}</b></div>`;
+  else info = finfo + `<div>Alındı: <b>${fmtWhenFull(m.t)}</b></div><div>Okundu bilgisi karşı tarafa <b>${m.seen ? 'gönderildi' : 'henüz gitmedi'}</b></div>`;
   $('#mi-body').innerHTML = `<div class="q">${esc(q)}</div>${info}`;
   $('#mi-copy').classList.toggle('hidden', !m.text);
   $('#mi-save').classList.toggle('hidden', !(m.file && m.have));
@@ -2077,8 +2187,21 @@ function serverBase() { let u = (S.me && S.me.server) || DEFAULT_SERVER; u = Str
 function serverHost() { try { return new URL(serverBase()).host; } catch (e) { return serverBase(); } }
 /* Yüz Yüze sunucusu (server/worker.js, Cloudflare Workers): sinyal + çevrimdışı mesaj kutusu */
 function makeServerTransport() {
-  let ws = null, hb = null, closed = false, replaced = false, retry = null, backoff = 800, connectingSince = 0, fails = 0;
+  let ws = null, hb = null, closed = false, replaced = false, retry = null, backoff = 800, connectingSince = 0, fails = 0, hbSentAt = 0, lastPong = 0, lastPresence = 0;
   const token = uid() + uid();
+  // Kalp atışı + cevap takibi: 20 sn içinde PONG gelmezse bağlantı ölü sayılır (yarı açık soketler)
+  function beat(sock) {
+    if (!sock || sock.readyState !== 1) return false;
+    if (hbSentAt && lastPong < hbSentAt && Date.now() - hbSentAt > 20000) {
+      if (ws === sock) { ws = null; Tr.ready = false; clearInterval(hb); transportDown('Bağlantı koptu, yeniden bağlanıyor…'); clearTimeout(retry); backoff = 800; hbSentAt = 0; connect(); }
+      try { sock.close(); } catch (e) {}
+      return false;
+    }
+    if (lastPong >= hbSentAt || !hbSentAt) hbSentAt = Date.now();
+    try { sock.send('{"type":"HEARTBEAT"}'); } catch (e) {}
+    if (Date.now() - lastPresence > 18000) { lastPresence = Date.now(); const ids = S.contacts.filter(c => !isBot(c.code) && !c.blocked).map(c => c.code).slice(0, 200); if (ids.length) { try { sock.send(JSON.stringify({ type: 'PRESENCE', ids })); } catch (e) {} } }
+    return true;
+  }
   const Tr = {
     kind: 'server', name: 'own', ready: false, everReady: false, store: true,
     start() { closed = false; replaced = false; connect(); },
@@ -2091,7 +2214,7 @@ function makeServerTransport() {
     beat() {
       if (closed) return;
       if (replaced) { if (!isForeground()) return; replaced = false; } // numara başka cihazda açıldıysa, bu cihaz öne gelince devralır
-      if (ws && ws.readyState === 1) { try { ws.send('{"type":"HEARTBEAT"}'); } catch (e) {} return; }
+      if (ws && ws.readyState === 1) { beat(ws); return; }
       if (ws && ws.readyState === 0) { if (Date.now() - connectingSince < 20000) return; try { ws.close(); } catch (e) {} ws = null; }
       clearTimeout(retry); backoff = 800; connect();
     }
@@ -2105,7 +2228,9 @@ function makeServerTransport() {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (!m || typeof m !== 'object') return;
       switch (m.type) {
-        case 'OPEN': Tr.ready = true; Tr.everReady = true; fails = 0; backoff = 800; clearInterval(hb); hb = setInterval(() => { try { sock.send('{"type":"HEARTBEAT"}'); } catch (x) {} }, 20000); transportUp(); break;
+        case 'OPEN': Tr.ready = true; Tr.everReady = true; fails = 0; backoff = 800; hbSentAt = 0; lastPong = Date.now(); lastPresence = 0; clearInterval(hb); hb = setInterval(() => beat(sock), 15000); transportUp(); setTimeout(() => beat(sock), 1200); break;
+        case 'PONG': lastPong = Date.now(); break;
+        case 'PRESENCE': if (m.add || m.off) onPresenceDelta(m.on || [], m.off || []); else if (Array.isArray(m.on)) onPresence(m.on); break;
         case 'RELAY':
           if (!isCode(m.src) || !m.payload || typeof m.payload !== 'object') break;
           if (m.qid) { onInbox(m.src, m.payload, m.t); try { sock.send(JSON.stringify({ type: 'QACK', qid: m.qid })); } catch (x) {} }
@@ -2423,6 +2548,31 @@ function wantLink(code) {
   probe(code);
 }
 function connectAllContacts() { S.contacts.forEach((c, i) => setTimeout(() => wantLink(c.code), Math.min(i * 40, 8000))); }
+/* Sunucu: "şu numaralar şu an bağlı" → yeşil nokta anında; oturum yoksa hemen kur */
+function onPresence(on) {
+  const now = Date.now(), set = new Set(on); let changed = false, saveNeeded = false;
+  S.contacts.forEach(c => {
+    if (isBot(c.code)) return;
+    if (set.has(c.code)) {
+      const was = S.srvOn[c.code] && now - S.srvOn[c.code] < 50000; S.srvOn[c.code] = now;
+      if (!c.seen || now - c.seen > 60000) { c.seen = now; saveNeeded = true; }
+      if (!was) changed = true;
+      if (!S.online[c.code]) { const l = S.links[c.code]; if (!l || !l.open) { S.probed[c.code] = 0; wantLink(c.code); } }
+    } else if (S.srvOn[c.code]) { delete S.srvOn[c.code]; changed = true; }
+  });
+  if (saveNeeded) saveContacts();
+  if (changed) { renderHome(); if (S.activeChat) renderChatHead(); }
+}
+/* Sunucudan anlık değişim: biri bağlandı / koptu */
+function onPresenceDelta(on, off) {
+  const now = Date.now(); let changed = false;
+  on.forEach(code => { const c = findContact(code); if (!c || isBot(code)) return; const was = S.srvOn[code] && now - S.srvOn[code] < 50000; S.srvOn[code] = now; if (!c.seen || now - c.seen > 60000) { c.seen = now; saveContacts(); } if (!was) changed = true; const l = S.links[code]; if (!l || !l.open) { S.probed[code] = 0; wantLink(code); } });
+  off.forEach(code => { if (S.srvOn[code]) { delete S.srvOn[code]; changed = true; const c = findContact(code); if (c) { c.seen = now; saveContacts(); } } });
+  if (changed) { renderHome(); if (S.activeChat) renderChatHead(); }
+}
+setInterval(() => { // süresi dolan sunucu varlık bilgisi: ekranı tazele
+  const now = Date.now(); let ch = false; Object.keys(S.srvOn).forEach(k => { if (now - S.srvOn[k] >= 50000) { delete S.srvOn[k]; ch = true; } }); if (ch) { renderHome(); if (S.activeChat) renderChatHead(); }
+}, 10000);
 let lastSweep = 0, lastReconnectAll = 0;
 function sessionSweep(force) {
   const now = Date.now();
@@ -2432,7 +2582,7 @@ function sessionSweep(force) {
     if (now - l.lastSeen > 75000) { dropLink(l); return; }
     rawSend(l, { type: 'ping' });
   });
-  if (T && T.ready && now - lastReconnectAll > 45000) { lastReconnectAll = now; connectAllContacts(); }
+  if (T && T.ready && now - lastReconnectAll > 30000) { lastReconnectAll = now; connectAllContacts(); }
 }
 /* Kalp atışı: açık oturumlara ~30 sn'de bir ping; 75 sn ses gelmezse çevrimdışı say */
 setInterval(() => sessionSweep(false), 30000);
@@ -2513,7 +2663,7 @@ function dropLink(link, silent) {
   const code = link.code; clearTimeout(link.authTimer);
   if (S.links[code] === link) { delete S.links[code]; if (link.mismatch) { renderHome(); if (S.activeChat === code) renderChatHead(); } }
   closePC(link);
-  if (!silent && !(T && T.kind === 'room' && S.online[code])) setOnline(code, false);
+  if (!silent && !(T && T.kind === 'room' && S.online[code])) { setOnline(code, false); setTimeout(() => { if (T && T.ready && !(S.links[code] && S.links[code].open)) { S.probed[code] = 0; wantLink(code); } }, 2500); } // kopmuşsa hemen yeniden dene
   if (S.activeChat === code) renderChatHead();
 }
 async function onSignal(code, m) {
@@ -2823,7 +2973,7 @@ function endCall(reason, remote) {
   try { call.pc && call.pc.close(); } catch (e) {}
   try { call.stream && call.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
   $('#remote-video').srcObject = null; $('#local-video').srcObject = null;
-  $('#call').classList.add('hidden'); $('#call-avatar').classList.remove('live');
+  $('#call').classList.add('hidden'); $('#call').classList.remove('mini'); $('#call-avatar').classList.remove('live');
   if (S.homeDirty) { S.homeDirty = false; renderHome(); } if (S.chatDirty) { S.chatDirty = false; renderChat(); }
   const label = call.kind === 'video' ? 'Görüntülü arama' : 'Sesli arama';
   addMsg(call.code, { id: uid(), from: 'sys', text: call.startedAt ? `${label} · ${fmtDur(Date.now() - call.startedAt)}` : `${label} · ${reason || 'tamamlanmadı'}`, t: Date.now() });
@@ -2843,8 +2993,17 @@ function showCallUI() {
   if (video && call.stream) { const lv = $('#local-video'); lv.srcObject = call.stream; lv.classList.remove('mirror-off'); lv.play().catch(() => {}); }
   $('#btn-speaker').classList.toggle('hidden', !NATIVE);
   if (NATIVE) { try { Android.callActive(call.kind); } catch (e) {} setTimeout(syncSpeakerBtn, 400); }
-  $('#call').classList.remove('hidden');
+  $('#call').classList.remove('hidden'); $('#call').classList.remove('mini'); call.mini = false;
 }
+function minimizeCall() {
+  const c = S.call; if (!c) return; c.mini = true; $('#call').classList.add('mini');
+  if (S.homeDirty) { S.homeDirty = false; renderHome(); } if (S.chatDirty) { S.chatDirty = false; renderChat(); }
+  if (!S.activeChat) { /* ana ekrandaysa kişiye git */ openChat(c.code); }
+}
+function restoreCall() { const c = S.call; if (!c) return; c.mini = false; $('#call').classList.remove('mini'); }
+$('#btn-call-min').addEventListener('click', e => { e.stopPropagation(); minimizeCall(); });
+$('#call').addEventListener('click', () => { if (S.call && S.call.mini) restoreCall(); });
+setInterval(() => { const c = S.call; if (!c || !c.mini) return; $('#mini-timer').textContent = c.startedAt ? (c.kind === 'video' ? '🎥 ' : '🔊 ') + fmtDur(Date.now() - c.startedAt) : 'Bağlanıyor…'; }, 1000);
 function attachRemote(rs) {
   const rv = $('#remote-video'); if (rv.srcObject !== rs) rv.srcObject = rs; rv.muted = false; rv.volume = 1; rv.play().catch(() => {});
   if (S.call && S.call.kind === 'video') { rv.classList.remove('hidden'); $('#audio-hero').classList.add('hidden'); }
@@ -2890,21 +3049,27 @@ $('#btn-accept').addEventListener('click', acceptCall);
 $('#btn-decline').addEventListener('click', () => declineCall());
 $('#btn-mute').addEventListener('click', () => { const c = S.call; if (!c) return; c.muted = !c.muted; if (c.stream) c.stream.getAudioTracks().forEach(t => t.enabled = !c.muted); $('#btn-mute').classList.toggle('off', c.muted); toast(c.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', 1200); });
 $('#btn-cam').addEventListener('click', () => { const c = S.call; if (!c) return; c.camOff = !c.camOff; if (c.stream) c.stream.getVideoTracks().forEach(t => t.enabled = !c.camOff); $('#btn-cam').classList.toggle('off', c.camOff); });
+let flipping = false;
 $('#btn-flip').addEventListener('click', async () => {
-  const c = S.call; if (!c || c.kind !== 'video' || !c.stream) return;
+  const c = S.call; if (!c || c.kind !== 'video' || !c.stream || flipping) return;
+  flipping = true; $('#btn-flip').style.opacity = '.5';
   const facing = c.facing === 'user' ? 'environment' : 'user';
-  const base = { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
-  let ns;
-  try { ns = await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: { exact: facing } } }); }
-  catch (e) { try { ns = await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: facing } }); } catch (e2) { return toast('Kamera değiştirilemedi'); } }
+  const base = { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } };
+  // Önce eski kamerayı kapat: telefonların çoğu iki kamerayı aynı anda açtırmaz (NotReadableError)
+  const old = c.stream.getVideoTracks()[0]; if (old) { old.stop(); c.stream.removeTrack(old); }
+  const grab = async f => { try { return await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: { exact: f } } }); } catch (e) { return await navigator.mediaDevices.getUserMedia({ video: { ...base, facingMode: f } }); } };
+  let ns = null, used = facing;
+  try { ns = await grab(facing); }
+  catch (e) { try { ns = await grab(c.facing || 'user'); used = c.facing || 'user'; toast('Diğer kamera açılamadı'); } catch (e2) { ns = null; } }
+  flipping = false; $('#btn-flip').style.opacity = '';
+  if (!ns) return toast('Kamera açılamadı');
   if (S.call !== c) { ns.getTracks().forEach(t => t.stop()); return; }
   const nt = ns.getVideoTracks()[0]; try { nt.contentHint = 'motion'; } catch (e) {}
   nt.enabled = !c.camOff;
-  const sender = c.pc && c.pc.getSenders().find(s => s.track && s.track.kind === 'video');
+  const sender = c.pc && c.pc.getSenders().find(s => s.track && s.track.kind === 'video') || (c.pc && c.pc.getSenders().find(s => !s.track));
   try { if (sender) await sender.replaceTrack(nt); } catch (e) {}
-  const old = c.stream.getVideoTracks()[0]; if (old) { old.stop(); c.stream.removeTrack(old); }
-  c.stream.addTrack(nt); c.facing = facing;
-  const lv = $('#local-video'); lv.srcObject = c.stream; lv.classList.toggle('mirror-off', facing === 'environment'); lv.play().catch(() => {});
+  c.stream.addTrack(nt); c.facing = used;
+  const lv = $('#local-video'); lv.srcObject = c.stream; lv.classList.toggle('mirror-off', used === 'environment'); lv.play().catch(() => {});
   if (c.pc) tunePC(c.pc);
 });
 $('#remote-video').addEventListener('dblclick', () => $('#remote-video').classList.toggle('contain'));
@@ -3076,7 +3241,8 @@ window.__back = () => {
     if (!S.activeChat && !$('#home-search').classList.contains('hidden')) { $('#hs-close').click(); return 1; }
   }
   if (sheet) { if (sheet === '#sheet-ask') askDone(null); else $(sheet).classList.add('hidden'); return 1; }
-  if (S.call || S.incoming) return 1; // aramadayken geri tuşu aramayı kapatmaz
+  if (S.incoming) return 1; // gelen arama ekranında geri tuşu bir şey yapmaz
+  if (S.call && !S.call.mini) { minimizeCall(); return 1; } // aramada geri tuşu: aramayı küçült, sohbete dön
   if (S.activeChat) { if (!IS_FRAMED && history.state && history.state.chat) history.back(); else closeChat(); return 1; }
   return 0;
 };
