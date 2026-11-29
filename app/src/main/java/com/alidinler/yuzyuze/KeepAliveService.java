@@ -21,6 +21,17 @@ public class KeepAliveService extends Service {
 
     private static boolean inCall = false;
 
+    /* Kalp atışı: arka planda WebView zamanlayıcıları kısılır; sunucu bağlantısını
+       canlı tutan nabzı bu yüzden telefon tarafı 15 sn'de bir tetikler. */
+    private final android.os.Handler beatHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable beat = new Runnable() {
+        @Override
+        public void run() {
+            try { WebHost.get(KeepAliveService.this).js("window.__beat && window.__beat()"); } catch (Exception ignored) { }
+            beatHandler.postDelayed(this, 15000);
+        }
+    };
+
     public static void start(Context c) {
         try {
             ContextCompat.startForegroundService(c, new Intent(c, KeepAliveService.class));
@@ -39,6 +50,14 @@ public class KeepAliveService extends Service {
         super.onCreate();
         foreground(inCall);
         WebHost.get(this).ensure();
+        beatHandler.removeCallbacks(beat);
+        beatHandler.postDelayed(beat, 15000);
+    }
+
+    @Override
+    public void onDestroy() {
+        beatHandler.removeCallbacks(beat);
+        super.onDestroy();
     }
 
     @Override

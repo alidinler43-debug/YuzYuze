@@ -230,6 +230,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <input id="me-name" class="field" placeholder="Adın" maxlength="24">
     <div class="phonerow" style="margin-top:0;margin-bottom:10px"><input id="me-cc" class="field cc" maxlength="5" inputmode="tel"><input id="me-phone" class="field" placeholder="Numaran" inputmode="tel" maxlength="20"></div>
     <p class="hint" id="me-link"></p>
+    <button id="me-nettest" class="ghost" style="width:100%;margin-bottom:10px">Bağlantı testi</button>
     <button id="me-bot" class="ghost hidden" style="width:100%;margin-bottom:10px">Demo kişiyi geri getir</button>
     <div class="actions"><button id="me-save" class="primary">Kaydet</button></div>
   </div>
@@ -306,6 +307,7 @@ const normPhone = (v, cc) => {
 };
 const ICE = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] },
+  { urls: 'stun:stun.cloudflare.com:3478' },
   { urls: 'stun:stun.relay.metered.ca:80' },
   { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'],
     username: 'openrelayproject', credential: 'openrelayproject' }
@@ -418,7 +420,7 @@ function renderHome() {
 function rowHTML(c) {
     const last = (S.chats[c.code] || []).slice(-1)[0]; const online = isOnline(c.code);
     const lk = S.links[c.code];
-    const status = c.blocked ? 'Engellendi' : (lk && lk.mismatch) ? '⚠️ Doğrulanmamış cihaz' : last ? (last.from === 'sys' ? last.text : (last.from === 'me' ? 'Sen: ' : '') + last.text) : online ? 'Çevrimiçi' : c.seen ? 'Son görülme ' + fmtWhen(c.seen) : 'Henüz Yüz Yüze’de değil · davet gönder';
+    const status = c.blocked ? 'Engellendi' : (lk && lk.mismatch) ? '⚠️ Doğrulanmamış cihaz' : (lk && !lk.open && !online && Date.now() - lk.lastSeen < 30000) ? 'Uygulamada · bağlanıyor…' : last ? (last.from === 'sys' ? last.text : (last.from === 'me' ? 'Sen: ' : '') + last.text) : online ? 'Çevrimiçi' : c.seen ? 'Son görülme ' + fmtWhen(c.seen) : 'Henüz Yüz Yüze’de değil · davet gönder';
     const un = S.unread[c.code] || 0;
     return `<button class="contact" data-code="${c.code}">
       ${avatarHTML(c.code, displayName(c.code), online)}
@@ -455,7 +457,8 @@ function renderChatHead() {
   if (ct && ct.blocked) { st.textContent = 'engellendi'; st.className = 'warn'; }
   else if (lk && lk.mismatch) { st.textContent = '⚠️ kimlik doğrulanamadı'; st.className = 'warn'; }
   else if (S.typingT[code]) { st.textContent = 'yazıyor…'; st.className = 'on'; }
-  else if (isOnline(code)) { st.textContent = 'çevrimiçi'; st.className = 'on'; }
+  else if (isOnline(code)) { const pth = linkPath(code); st.textContent = isBot(code) ? 'çevrimiçi' : pth === 'direct' ? 'çevrimiçi · doğrudan' : pth === 'relay' ? 'çevrimiçi · aktarmalı' : 'çevrimiçi'; st.className = 'on'; }
+  else if (lk && !lk.open && Date.now() - lk.lastSeen < 30000) { st.textContent = 'uygulamada · bağlanıyor…'; st.className = ''; }
   else { st.textContent = ct && ct.seen ? 'son görülme ' + fmtWhen(ct.seen) : 'çevrimdışı'; st.className = ''; }
   const bn = $('#chat-banner');
   if (ct && ct.blocked) { bn.innerHTML = `<b>Bu kişi engellendi</b>Mesaj ve arama alınmıyor.<div class="brow"><button id="bn-unblock" class="sec">Engeli kaldır</button></div>`; bn.classList.remove('hidden'); }
@@ -497,7 +500,7 @@ function sendMessage() {
 }
 function flushPending(code) {
   let any = false;
-  (S.chats[code] || []).forEach(m => { if (m.from === 'me' && m.status === 'pending' && linkSend(code, { type: 'msg', id: m.id, text: m.text, t: m.t })) { m.status = 'sent'; any = true; } });
+  (S.chats[code] || []).forEach(m => { if (m.from === 'me' && (m.status === 'pending' || m.status === 'sent') && linkSend(code, { type: 'msg', id: m.id, text: m.text, t: m.t })) { if (m.status !== 'sent') { m.status = 'sent'; any = true; } } });
   if (any) { saveChats(); if (S.activeChat === code) renderChat(); }
 }
 function showTyping(code) {
@@ -601,6 +604,13 @@ $('#me-save').addEventListener('click', () => {
   if (changed) { renderMe(); startTransport(); toast('Numaran değişti: ' + fmtCode(code)); }
   else Object.keys(S.links).forEach(c => linkSend(c, { type: 'hello', name: n }));
 });
+$('#me-nettest').addEventListener('click', async () => {
+  $('#sheet-me').classList.add('hidden'); toast('Bağlantı test ediliyor… (7 sn)', 3000);
+  const r = await iceTest();
+  const sunucu = T && T.ready ? '✓ bağlı' : '✗ bağlı değil';
+  const open = Object.values(S.links).filter(l => l.open).length, direct = Object.values(S.links).filter(l => l.open && l.dc && l.dc.readyState === 'open').length;
+  ask({ title: 'Bağlantı testi', text: `Sinyal sunucusu: ${sunucu}\nDoğrudan bağlantı (STUN): ${r.srflx ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAktarma sunucusu (TURN): ${r.relay ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAçık oturum: ${open} (doğrudan ${direct}, aktarmalı ${open - direct})\n\nTURN ✗ ise iki telefon farklı şebekelerdeyken görüntülü arama kurulamayabilir; mesajlar yine de sunucu üzerinden gider.`, ok: 'Tamam' });
+});
 $('#me-bot').addEventListener('click', () => { save('yy_bot_removed', false); ensureBotContact(); renderHome(); $('#sheet-me').classList.add('hidden'); toast('Deniz Demo geri geldi'); });
 [$('#sheet-add'), $('#sheet-me'), $('#sheet-menu')].forEach(sc => sc.addEventListener('click', e => { if (e.target === sc) sc.classList.add('hidden'); }));
 $('#btn-chat-menu').addEventListener('click', () => { $('#menu-title').textContent = displayName(S.activeChat); $('#sheet-menu').classList.remove('hidden'); });
@@ -662,7 +672,7 @@ $('#setup-phone').addEventListener('keydown', e => { if (e.key === 'Enter') $('#
    ========================================================= */
 function transportUp() { setNet(true); connectAllContacts(); }
 function transportDown(text) { setNet(false, text); }
-function peerExpired(code) { const l = S.links[code]; if (l && !l.open) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') endCall(displayName(code) + ' şu an çevrimdışı'); }
+function peerExpired(code) { const l = S.links[code]; if (l) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') endCall(displayName(code) + ' şu an çevrimdışı'); }
 function peerLeft(code) { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); }
 
 /* --- A) Claude artifact "room" (önizleme) --- */
@@ -713,7 +723,7 @@ function makeRoomTransport(room) {
 
 /* --- B) PeerJS bulut sunucusu, ham WebSocket protokolü (GitHub Pages / APK) --- */
 function makeServerTransport() {
-  let ws = null, hb = null, closed = false, retry = null, backoff = 2000;
+  let ws = null, hb = null, closed = false, retry = null, backoff = 800, connectingSince = 0;
   const token = uid() + uid();
   const Tr = {
     kind: 'server', ready: false,
@@ -723,16 +733,24 @@ function makeServerTransport() {
       if (!ws || ws.readyState !== 1) return false;
       const type = obj.t === 'answer' ? 'ANSWER' : obj.t === 'ice' ? 'CANDIDATE' : obj.t === 'leave' ? 'LEAVE' : 'OFFER';
       try { ws.send(JSON.stringify({ type, dst: PREFIX + code, payload: obj })); return true; } catch (e) { return false; }
+    },
+    /* Telefon tarafından (ve görünürlük değişince) tetiklenir: arka planda JS zamanlayıcıları
+       yavaşlatılsa bile kalp atışı gider ve kopan soket hemen yeniden kurulur. */
+    beat() {
+      if (closed) return;
+      if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (e) {} return; }
+      if (ws && ws.readyState === 0) { if (Date.now() - connectingSince < 20000) return; try { ws.close(); } catch (e) {} ws = null; }
+      clearTimeout(retry); backoff = 800; connect();
     }
   };
   function connect() {
     if (closed) return;
     let sock; try { sock = new WebSocket(`wss://0.peerjs.com/peerjs?key=peerjs&id=${PREFIX + S.me.code}&token=${token}&version=1.5.4`); } catch (e) { schedule(); return; }
-    ws = sock;
+    ws = sock; connectingSince = Date.now();
     sock.onmessage = e => {
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       switch (m.type) {
-        case 'OPEN': Tr.ready = true; backoff = 2000; clearInterval(hb); hb = setInterval(() => { try { sock.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (x) {} }, 5000); transportUp(); break;
+        case 'OPEN': Tr.ready = true; backoff = 800; clearInterval(hb); hb = setInterval(() => { try { sock.send(JSON.stringify({ type: 'HEARTBEAT' })); } catch (x) {} }, 5000); transportUp(); break;
         case 'ID-TAKEN': closed = true; transportDown('Numaran başka bir cihazda/sekmede açık. Diğerini kapat, otomatik bağlanacak.'); clearTimeout(retry); retry = setTimeout(() => { closed = false; connect(); }, 6000); break;
         case 'INVALID-KEY': case 'ERROR': transportDown('Sunucu hatası' + (m.payload && m.payload.msg ? ': ' + m.payload.msg : '')); break;
         case 'EXPIRE': { const c = codeFromId(m.src); if (c) peerExpired(c); break; }
@@ -780,7 +798,7 @@ async function onAuth(link, d) {
     link.theirPub = { x: d.pub.x, y: d.pub.y }; link.theirFp = await fpOf(link.theirPub);
     let sig; try { sig = await signStr(`${d.nonce}|${S.me.fp}|${link.theirFp}`); } catch (e) { return; }
     if (S.links[code] !== link) return;
-    try { link.dc.send(JSON.stringify({ type: 'auth-sig', sig })); } catch (e) {}
+    rawSend(link, { type: 'auth-sig', sig });
     return;
   }
   if (d.type === 'auth-sig') {
@@ -819,103 +837,167 @@ async function startTransport() {
 }
 
 /* =========================================================
-   VERİ BAĞLANTILARI (kişi başına 1 RTCPeerConnection + data channel)
-   Kural: kodu küçük olan bağlantıyı başlatır; büyük olan "probe" gönderir.
+   OTURUMLAR (kişi başına 1 oturum)
+   • Oturum = kimlik doğrulanmış kanal. Mesajlar önce sunucu üzerinden (aktarmalı)
+     gider; cihazdan cihaza doğrudan kanal (WebRTC) kurulunca ona geçer.
+   • Böylece şebeke engeli P2P'yi kesse bile mesajlaşma çalışır.
+   • Kural: numarası küçük olan WebRTC teklifini yapar.
    ========================================================= */
+const P2P_RETRY_MS = 300000;
 function setOnline(code, on) {
   if (!!S.online[code] === !!on) return; S.online[code] = !!on;
   const ct = findContact(code); if (ct && !isBot(code)) { ct.seen = Date.now(); saveContacts(); } // uygulamada görüldü
   renderHome(); if (S.activeChat === code) renderChatHead();
 }
+function getLink(code) {
+  let l = S.links[code];
+  if (!l) {
+    l = S.links[code] = { code, pc: null, dc: null, open: false, since: Date.now(), lastSeen: Date.now(), pendingIce: [], authStarted: false, initiator: false, p2pFailedAt: 0, viaRelay: true };
+    const early = S.earlyIce[code]; if (early) { l.pendingIce.push(...early); delete S.earlyIce[code]; }
+  }
+  return l;
+}
+/* Ham gönderim: doğrudan kanal açıksa oradan, değilse sunucu üzerinden */
+function rawSend(link, obj) {
+  if (link.dc && link.dc.readyState === 'open') { try { link.dc.send(JSON.stringify(obj)); return true; } catch (e) {} }
+  if (!T || !T.ready) return false;
+  return !!T.send(link.code, { ch: 'data', t: 'relay', d: obj });
+}
 function linkSend(code, obj) {
   if (isBot(code)) return botReceive(obj);
-  const l = S.links[code]; if (!l || !l.open || !l.dc || l.dc.readyState !== 'open') return false;
-  try { l.dc.send(JSON.stringify(obj)); return true; } catch (e) { return false; }
+  const l = S.links[code]; if (!l || !l.open) return false;
+  return rawSend(l, obj);
+}
+function linkPath(code) { const l = S.links[code]; return l && l.open ? (l.dc && l.dc.readyState === 'open' ? 'direct' : 'relay') : null; }
+function probe(code, force) {
+  const ctp = findContact(code); const gap = (ctp && ctp.seen) ? 15000 : 240000; // hiç görülmemiş numaralar seyrek yoklanır
+  if (!force && Date.now() - (S.probed[code] || 0) < gap) return; S.probed[code] = Date.now();
+  T.send(code, { ch: 'data', t: 'probe' });
 }
 function wantLink(code) {
   if (isBot(code) || !T || !T.ready || !isCode(code) || code === S.me.code) return;
   const ctw = findContact(code); if (ctw && ctw.blocked) return;
   if (T.kind === 'room' && !S.online[code]) return;
   const l = S.links[code];
-  if (l && (l.open || Date.now() - l.since < 15000)) return;
+  if (l && l.open) {
+    // oturum açık; doğrudan kanal yoksa ve deneme süresi dolduysa yeniden dene
+    if (!l.pc && !(l.p2pFailedAt && Date.now() - l.p2pFailedAt < P2P_RETRY_MS)) { if (S.me.code < code) ensurePC(l, true); else probe(code); }
+    return;
+  }
+  if (l && Date.now() - l.since < 15000) return;
   if (l) dropLink(l, true);
-  /* Önce ucuz bir yoklama (probe): karşı taraf çevrimiçiyse bağlantıyı düşük numaralı taraf kurar */
-  const ctp = findContact(code); const gap = (ctp && ctp.seen) ? 15000 : 240000; // hiç görülmemiş numaralar seyrek yoklanır
-  if (Date.now() - (S.probed[code] || 0) < gap) return; S.probed[code] = Date.now();
-  T.send(code, { ch: 'data', t: 'probe' });
+  probe(code);
 }
 function connectAllContacts() { S.contacts.forEach((c, i) => setTimeout(() => wantLink(c.code), Math.min(i * 40, 8000))); }
-setInterval(() => { if (T && T.ready && document.visibilityState === 'visible') connectAllContacts(); }, 45000);
+let lastSweep = 0, lastReconnectAll = 0;
+function sessionSweep(force) {
+  const now = Date.now();
+  if (!force && now - lastSweep < 25000) return; lastSweep = now;
+  Object.values(S.links).forEach(l => {
+    if (!l.open) { if (now - l.since > 40000 && !l.mismatch) dropLink(l, true); return; }
+    if (now - l.lastSeen > 75000) { dropLink(l); return; }
+    rawSend(l, { type: 'ping' });
+  });
+  if (T && T.ready && now - lastReconnectAll > 45000) { lastReconnectAll = now; connectAllContacts(); }
+}
+/* Kalp atışı: açık oturumlara ~30 sn'de bir ping; 75 sn ses gelmezse çevrimdışı say */
+setInterval(() => sessionSweep(false), 30000);
+/* Android kabuğu 15 sn'de bir çağırır (arka planda JS zamanlayıcıları kısılsa da çalışır) */
+window.__beat = () => { try { if (T && T.beat) T.beat(); } catch (e) {} try { sessionSweep(false); } catch (e) {} };
 
-function makeLink(code, initiator) {
+function startAuth(link) {
+  if (link.authStarted || link.open) return;
+  link.authStarted = true;
+  if (!CRYPTO || !S.me.key || !S.privKey) { finishOpen(link); return; }
+  link.nonce = uid() + uid();
+  rawSend(link, { type: 'auth', pub: S.me.key.pub, nonce: link.nonce });
+  clearTimeout(link.authTimer);
+  link.authTimer = setTimeout(() => { if (S.links[link.code] === link && !link.open && !link.mismatch) link.authStarted = false; }, 12000);
+}
+function handleLinkMessage(link, d) {
+  if (!d || typeof d !== 'object') return;
+  link.lastSeen = Date.now();
+  if (!link.open) { // doğrulanmadan hiçbir mesaj işlenmez
+    if (d.type === 'auth') { if (!link.authStarted) startAuth(link); onAuth(link, d); }
+    else if (d.type === 'auth-sig') onAuth(link, d);
+    return;
+  }
+  if (d.type === 'ping') { rawSend(link, { type: 'pong' }); return; }
+  if (d.type === 'pong') return;
+  onData(link.code, d);
+}
+function ensurePC(link, initiator) {
+  if (link.pc) return;
+  if (link.p2pFailedAt && Date.now() - link.p2pFailedAt < P2P_RETRY_MS) return;
+  const code = link.code;
   const pc = new RTCPeerConnection({ iceServers: ICE, iceCandidatePoolSize: 2 });
-  const link = { code, pc, dc: null, open: false, since: Date.now(), pendingIce: [], initiator };
-  pc.onicecandidate = e => { if (e.candidate && T) T.send(code, { ch: 'data', t: 'ice', c: e.candidate.toJSON() }); };
+  link.pc = pc; link.initiator = initiator;
+  pc.onicecandidate = e => { if (e.candidate && T && link.pc === pc) T.send(code, { ch: 'data', t: 'ice', c: e.candidate.toJSON() }); };
   pc.onconnectionstatechange = () => {
-    if (S.links[code] !== link) return;
+    if (S.links[code] !== link || link.pc !== pc) return;
     const st = pc.connectionState;
-    if (st === 'failed' || st === 'closed') { const was = link.open; dropLink(link); if (was) setTimeout(() => wantLink(code), 2500); }
-    else if (st === 'disconnected') setTimeout(() => { if (S.links[code] === link && pc.connectionState === 'disconnected') { dropLink(link); setTimeout(() => wantLink(code), 2500); } }, 6000);
+    if (st === 'connected') { link.viaRelay = false; if (S.activeChat === code) renderChatHead(); }
+    else if (st === 'failed' || st === 'closed') { closePC(link); link.p2pFailedAt = Date.now(); if (S.activeChat === code) renderChatHead(); }
+    else if (st === 'disconnected') setTimeout(() => { if (link.pc === pc && pc.connectionState === 'disconnected') { closePC(link); link.p2pFailedAt = Date.now() - P2P_RETRY_MS + 60000; if (S.activeChat === code) renderChatHead(); } }, 6000);
   };
   const setupDC = dc => {
     link.dc = dc;
-    dc.onopen = () => {
-      if (S.links[code] !== link) return;
-      if (!CRYPTO || !S.me.key || !S.privKey) { finishOpen(link); return; }
-      link.nonce = uid() + uid();
-      try { dc.send(JSON.stringify({ type: 'auth', pub: S.me.key.pub, nonce: link.nonce })); } catch (e) {}
-      link.authTimer = setTimeout(() => { if (S.links[code] === link && !link.open && !link.mismatch) dropLink(link, true); }, 12000);
-    };
-    dc.onmessage = e => {
-      let d; try { d = JSON.parse(e.data); } catch (x) { return; } if (!d || typeof d !== 'object') return;
-      if (!link.open) { if (d.type === 'auth' || d.type === 'auth-sig') onAuth(link, d); return; } // doğrulanmadan hiçbir mesaj işlenmez
-      onData(code, d);
-    };
-    dc.onclose = () => { if (S.links[code] === link) dropLink(link); };
+    dc.onopen = () => { if (link.pc !== pc) return; link.lastSeen = Date.now(); link.viaRelay = false; if (!link.open) startAuth(link); else if (S.activeChat === code) renderChatHead(); };
+    dc.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } handleLinkMessage(link, d); };
+    dc.onclose = () => { if (link.dc === dc) { link.dc = null; link.viaRelay = true; } };
   };
   if (initiator) {
     setupDC(pc.createDataChannel('chat', { ordered: true }));
     pc.onnegotiationneeded = async () => {
-      try { await pc.setLocalDescription(await pc.createOffer()); if (T) T.send(code, { ch: 'data', t: 'offer', sdp: pc.localDescription }); } catch (e) {}
+      try { await pc.setLocalDescription(await pc.createOffer()); if (T && link.pc === pc) T.send(code, { ch: 'data', t: 'offer', sdp: pc.localDescription }); } catch (e) {}
     };
   } else pc.ondatachannel = e => setupDC(e.channel);
-  const early = S.earlyIce[code]; if (early) { link.pendingIce.push(...early); delete S.earlyIce[code]; }
-  return link;
+  // 25 sn içinde bağlanmazsa vazgeç (aktarmalı devam eder)
+  setTimeout(() => { if (link.pc === pc && pc.connectionState !== 'connected') { closePC(link); link.p2pFailedAt = Date.now(); if (S.activeChat === code) renderChatHead(); } }, 25000);
+}
+function closePC(link) {
+  try { link.dc && link.dc.close(); } catch (e) {}
+  try { link.pc && link.pc.close(); } catch (e) {}
+  link.dc = null; link.pc = null; link.pendingIce = []; link.viaRelay = true;
 }
 function dropLink(link, silent) {
   const code = link.code; clearTimeout(link.authTimer);
   if (S.links[code] === link) { delete S.links[code]; if (link.mismatch) { renderHome(); if (S.activeChat === code) renderChatHead(); } }
-  try { link.dc && link.dc.close(); } catch (e) {}
-  try { link.pc.close(); } catch (e) {}
+  closePC(link);
   if (!silent && !(T && T.kind === 'room' && S.online[code])) setOnline(code, false);
+  if (S.activeChat === code) renderChatHead();
 }
 async function onSignal(code, m) {
   if (!m || m.ch !== 'data' || !isCode(code) || code === S.me.code) return;
   const ctb = findContact(code); if (ctb && ctb.blocked) return;
+  if (m.t === 'leave') { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); return; }
   if (m.t === 'probe') {
-    const l = S.links[code];
-    if (l && l.open) { linkSend(code, { type: 'hello', name: S.me.name }); return; }
-    if (S.me.code < code) { if (l && Date.now() - l.since < 15000) return; if (l) dropLink(l, true); S.links[code] = makeLink(code, true); }
-    else if (!l && !m.r) T.send(code, { ch: 'data', t: 'probe', r: 1 });
+    const l = getLink(code); l.lastSeen = Date.now();
+    if (!m.r) T.send(code, { ch: 'data', t: 'probe', r: 1 });
+    startAuth(l);
+    if (S.me.code < code) ensurePC(l, true);
+    if (S.activeChat === code) renderChatHead();
     return;
   }
-  if (m.t === 'leave') { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); return; }
+  if (m.t === 'relay') { const l = getLink(code); handleLinkMessage(l, m.d); return; }
   if (m.t === 'offer') {
-    const old = S.links[code]; if (old) dropLink(old, true);
-    const l = S.links[code] = makeLink(code, false);
+    if (S.me.code < code) return; // teklifi yalnız küçük numara yapar
+    const l = getLink(code); l.lastSeen = Date.now(); startAuth(l);
+    if (l.pc && (l.initiator || l.pc.remoteDescription || l.pc.signalingState !== 'stable')) closePC(l);
+    l.p2pFailedAt = 0; ensurePC(l, false);
     try {
       await l.pc.setRemoteDescription(m.sdp);
       for (const c of l.pendingIce) await l.pc.addIceCandidate(c).catch(() => {}); l.pendingIce = [];
       await l.pc.setLocalDescription(await l.pc.createAnswer());
-      if (T) T.send(code, { ch: 'data', t: 'answer', sdp: l.pc.localDescription });
-    } catch (e) { dropLink(l, true); }
+      if (T && l.pc) T.send(code, { ch: 'data', t: 'answer', sdp: l.pc.localDescription });
+    } catch (e) { closePC(l); l.p2pFailedAt = Date.now(); }
     return;
   }
   const l = S.links[code];
   if (m.t === 'ice') {
     if (!l) { (S.earlyIce[code] = S.earlyIce[code] || []).push(m.c); return; }
-    if (l.pc.remoteDescription) l.pc.addIceCandidate(m.c).catch(() => {}); else l.pendingIce.push(m.c);
-  } else if (m.t === 'answer' && l) {
+    if (l.pc && l.pc.remoteDescription) l.pc.addIceCandidate(m.c).catch(() => {}); else l.pendingIce.push(m.c);
+  } else if (m.t === 'answer' && l && l.pc && l.initiator && l.pc.signalingState === 'have-local-offer') {
     try { await l.pc.setRemoteDescription(m.sdp); for (const c of l.pendingIce) await l.pc.addIceCandidate(c).catch(() => {}); l.pendingIce = []; } catch (e) {}
   }
 }
@@ -923,8 +1005,19 @@ function ensureLink(code, ms) {
   return new Promise(res => {
     if (isBot(code)) return res(true);
     const l0 = S.links[code]; if (l0 && l0.open) return res(true);
-    wantLink(code); const t0 = Date.now();
+    if (T && T.ready) probe(code, true); const t0 = Date.now();
     const iv = setInterval(() => { const l = S.links[code]; if (l && l.open) { clearInterval(iv); res(true); } else if (Date.now() - t0 > ms) { clearInterval(iv); res(false); } }, 150);
+  });
+}
+/* Bağlantı testi: STUN (doğrudan) ve TURN (aktarma) sunucularına ulaşılıyor mu? */
+function iceTest(ms = 7000) {
+  return new Promise(res => {
+    const out = { host: 0, srflx: 0, relay: 0 }; let pc;
+    try { pc = new RTCPeerConnection({ iceServers: ICE }); } catch (e) { return res(out); }
+    const done = () => { try { pc.close(); } catch (e) {} res(out); };
+    pc.onicecandidate = e => { if (!e.candidate) return done(); const t = e.candidate.type || (e.candidate.candidate.match(/ typ (\w+)/) || [])[1]; if (t in out) out[t]++; };
+    pc.createDataChannel('t'); pc.createOffer().then(o => pc.setLocalDescription(o)).catch(done);
+    setTimeout(done, ms);
   });
 }
 
@@ -1075,7 +1168,7 @@ async function acceptCall() {
   if (isBot(inc.code)) { botConnectCall(S.call); return; }
   createCallPC(S.call);
   if (!linkSend(inc.code, { type: 'call-accept', id: inc.id })) endCall('Bağlantı kurulamadı');
-  S.call.connectTimer = setTimeout(() => { if (S.call && S.call.id === inc.id && !S.call.connected) endCall('Bağlantı kurulamadı'); }, 30000);
+  S.call.connectTimer = setTimeout(() => { if (S.call && S.call.id === inc.id && !S.call.connected) endCall('Görüntü/ses kanalı kurulamadı · şebeke engeli olabilir, Wi-Fi’de tekrar dene'); }, 30000);
 }
 async function onCallAccepted() {
   const call = S.call; call.state = 'connecting'; clearTimeout(call.ringTimer); stopRingback(); setCallStatus('Bağlanıyor…');
@@ -1085,7 +1178,7 @@ async function onCallAccepted() {
     const offer = await call.pc.createOffer(); await call.pc.setLocalDescription(offer);
     linkSend(call.code, { type: 'call-sdp', id: call.id, sdp: call.pc.localDescription });
   } catch (e) { endCall('Bağlantı kurulamadı'); return; }
-  call.connectTimer = setTimeout(() => { if (S.call === call && !call.connected) endCall('Bağlantı kurulamadı'); }, 30000);
+  call.connectTimer = setTimeout(() => { if (S.call === call && !call.connected) endCall('Görüntü/ses kanalı kurulamadı · şebeke engeli olabilir, Wi-Fi’de tekrar dene'); }, 30000);
 }
 async function onCallSdp(d) {
   const call = S.call; if (!call || call.id !== d.id || !call.pc || !d.sdp) return;
@@ -1220,9 +1313,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   if (S.call && !wl) requestWakeLock();
   if (S.activeChat) { S.unread[S.activeChat] = 0; save('yy_unread', S.unread); sendRead(S.activeChat); renderHome(); }
+  if (T && T.beat) T.beat();
   if (T && T.ready) connectAllContacts();
 });
-window.addEventListener('online', () => { if (T && T.kind === 'server' && !T.ready) startTransport(); });
+window.addEventListener('online', () => { if (T && T.beat) T.beat(); else if (T && T.kind === 'server' && !T.ready) startTransport(); });
 window.addEventListener('beforeunload', () => {
   if (S.call) endCall();
   if (T) { Object.keys(S.links).forEach(c => { try { T.send(c, { ch: 'data', t: 'leave' }); } catch (e) {} }); try { T.stop(); } catch (e) {} }
