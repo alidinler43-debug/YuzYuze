@@ -128,7 +128,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .callinfo{position:relative;z-index:2;padding:calc(var(--sat) + 18px) 18px 0;text-shadow:0 1px 10px rgba(0,0,0,.6)}
 .callinfo b{display:block;font-size:24px;font-weight:800}
 .callinfo span{display:block;color:#c9d2e3;font-size:15px;font-weight:600;margin-top:2px}
-.quality{position:relative;z-index:2;margin:10px 18px 0;align-self:flex-start;display:inline-flex;align-items:center;gap:7px;background:rgba(10,15,26,.55);backdrop-filter:blur(8px);border-radius:999px;padding:5px 11px 5px 8px;font-size:12.5px;font-weight:700;color:#e6ecf7}
+.quality{position:relative;z-index:2;margin:10px 18px 0;align-self:flex-start;display:inline-flex;align-items:center;gap:7px;background:rgba(10,15,26,.72);border-radius:999px;padding:5px 11px 5px 8px;font-size:12.5px;font-weight:700;color:#e6ecf7}
 .quality i{width:9px;height:9px;border-radius:50%;background:#55627a;display:inline-block}
 .quality i.g{background:var(--green)}.quality i.y{background:var(--accent)}.quality i.r{background:var(--red)}
 .audio-hero{position:absolute;inset:0;display:grid;place-items:center;z-index:1}
@@ -138,7 +138,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .audio-hero .avatar.talking{transform:scale(1.07)}
 @keyframes pulse{0%,100%{box-shadow:0 0 0 18px rgba(244,185,66,.08),0 0 0 40px rgba(244,185,66,.04)}50%{box-shadow:0 0 0 26px rgba(244,185,66,.1),0 0 0 56px rgba(244,185,66,.05)}}
 .controls{position:absolute;left:0;right:0;bottom:0;z-index:4;display:flex;justify-content:center;gap:16px;padding:18px 16px calc(var(--sab) + 26px);background:linear-gradient(180deg,rgba(5,8,15,0),rgba(5,8,15,.75))}
-.ctl{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.14);backdrop-filter:blur(10px);display:grid;place-items:center;color:#fff}
+.ctl{width:62px;height:62px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;color:#fff}
 .ctl svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .ctl.off{background:#fff;color:#0E1420}
 .ctl.end{background:var(--red);width:72px;height:72px}
@@ -401,8 +401,21 @@ function setStatus(code, ids, status) {
 }
 
 function renderMe() { $('#my-code').textContent = fmtCode(S.me.code); }
+let ICE_DYN = null, iceAt = 0;
+function iceServers() { return ICE_DYN && ICE_DYN.length ? [ICE[0], ICE[1], ...ICE_DYN] : ICE; }
+async function refreshIce(force) {
+  if (!force && ICE_DYN && Date.now() - iceAt < 50 * 60000) return;
+  if (!serverBase || !S.me) return;
+  try {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 2500);
+    const r = await fetch(serverBase() + '/turn', { cache: 'no-store', signal: ac.signal }); clearTimeout(tm);
+    const j = await r.json(); const arr = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+    ICE_DYN = arr.filter(s => s && s.urls); iceAt = Date.now();
+  } catch (e) { if (!ICE_DYN) ICE_DYN = null; }
+}
 function renderHome() {
   if (!S.me) return;
+  if (S.call && !isBot(S.call.code)) { S.homeDirty = true; return; } // arama sırasında ağır çizim yok
   const box = $('#contacts');
   if (!S.contacts.length) {
     box.innerHTML = `<div class="empty"><b>Rehberinden kişi ekle</b>“+” ile telefon rehberinden seç ya da numarayı yaz. Yüz Yüze kullananlar yeşil nokta ile ayrı bölümde görünür.</div>`;
@@ -475,6 +488,7 @@ $('#chat-banner').addEventListener('click', e => {
 });
 function renderChat() {
   const code = S.activeChat; if (!code) return;
+  if (S.call && !isBot(S.call.code)) { S.chatDirty = true; return; }
   const list = S.chats[code] || []; const box = $('#messages'); let html = ''; let prevT = 0;
   list.forEach(m => {
     if (!prevT || !sameDay(prevT, m.t)) html += `<div class="day">${fmtDay(m.t)}</div>`; prevT = m.t;
@@ -713,7 +727,7 @@ $('#setup-phone').addEventListener('keydown', e => { if (e.key === 'Enter') $('#
    SİNYALLEŞME TAŞIYICILARI
    Her ikisi de aynı arayüzü verir: start(), stop(), send(code, obj), kind, ready
    ========================================================= */
-function transportUp() { setNet(true); connectAllContacts(); setTimeout(flushAllPending, 1500); }
+function transportUp() { setNet(true); connectAllContacts(); setTimeout(flushAllPending, 1500); setTimeout(() => refreshIce(false), 3000); }
 function transportDown(text) { setNet(false, text); }
 function peerExpired(code) { const l = S.links[code]; if (l) dropLink(l, true); setOnline(code, false); if (S.call && S.call.code === code && S.call.state === 'linking') endCall(displayName(code) + ' şu an çevrimdışı'); }
 function peerLeft(code) { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); }
@@ -1216,8 +1230,8 @@ document.addEventListener('pointerdown', () => ac(), { once: true });
 
 /* ---------- medya ---------- */
 async function getMedia(kind, facing = 'user') {
-  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-  const videoFull = { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } };
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000, latency: { ideal: 0.01 } };
+  const videoFull = { facingMode: facing, width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30, max: 30 } };
   let s;
   try { s = await navigator.mediaDevices.getUserMedia({ audio, video: kind === 'video' ? videoFull : false }); }
   catch (e) {
@@ -1241,7 +1255,7 @@ function tunePC(pc) {
     pc.getSenders().forEach(s => {
       if (!s.track) return;
       const p = s.getParameters(); if (!p.encodings || !p.encodings.length) p.encodings = [{}];
-      if (s.track.kind === 'video') { p.degradationPreference = 'maintain-framerate'; p.encodings[0].maxBitrate = 2500000; p.encodings[0].maxFramerate = 30; p.encodings[0].networkPriority = 'high'; p.encodings[0].priority = 'high'; }
+      if (s.track.kind === 'video') { p.degradationPreference = 'maintain-framerate'; p.encodings[0].maxBitrate = 1200000; p.encodings[0].maxFramerate = 30; p.encodings[0].networkPriority = 'high'; p.encodings[0].priority = 'high'; }
       else { p.encodings[0].maxBitrate = 96000; p.encodings[0].networkPriority = 'high'; p.encodings[0].priority = 'high'; }
       s.setParameters(p).catch(() => {});
     });
@@ -1265,6 +1279,7 @@ async function startCall(code, kind) {
   if (S.call || S.incoming) return toast('Zaten bir aramadasın');
   if (!isBot(code) && (!T || !T.ready)) return toast('Bağlantı kuruluyor, biraz bekle');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Bu tarayıcıda arama desteklenmiyor');
+  refreshIce(false);
   let stream; try { stream = await getMedia(kind); } catch (e) { return toast(permErr(e), 3500); }
   const id = uid();
   S.call = { id, code, kind, outgoing: true, state: 'linking', connected: false, stream, pc: null, pendingIce: [], startedAt: 0, facing: 'user', muted: false, camOff: false };
@@ -1294,7 +1309,7 @@ function declineCall(silent) {
 }
 async function acceptCall() {
   const inc = S.incoming; if (!inc) return;
-  clearTimeout(inc.timer); stopRing();
+  clearTimeout(inc.timer); stopRing(); refreshIce(false);
   let stream = null; try { stream = await getMedia(inc.kind); } catch (e) { toast(permErr(e), 3500); if (!isBot(inc.code)) { declineCall(); return; } }
   if (S.incoming !== inc) { if (stream) stream.getTracks().forEach(t => t.stop()); return; }
   S.incoming = null; $('#incoming').classList.add('hidden');
@@ -1310,7 +1325,7 @@ async function onCallAccepted() {
   if (isBot(call.code)) { botConnectCall(call); return; }
   createCallPC(call);
   try {
-    const offer = await call.pc.createOffer(); await call.pc.setLocalDescription(offer);
+    const offer = await call.pc.createOffer(); await call.pc.setLocalDescription(tuneSdp(offer));
     linkSend(call.code, { type: 'call-sdp', id: call.id, sdp: call.pc.localDescription });
   } catch (e) { endCall('Bağlantı kurulamadı'); return; }
   call.connectTimer = setTimeout(() => { if (S.call === call && !call.connected) endCall('Görüntü/ses kanalı kurulamadı · şebeke engeli olabilir, Wi-Fi’de tekrar dene'); }, 30000);
@@ -1321,13 +1336,44 @@ async function onCallSdp(d) {
     await call.pc.setRemoteDescription(d.sdp);
     for (const c of call.pendingIce) await call.pc.addIceCandidate(c).catch(() => {}); call.pendingIce = [];
     if (d.sdp.type === 'offer') {
-      const ans = await call.pc.createAnswer(); await call.pc.setLocalDescription(ans);
+      const ans = await call.pc.createAnswer(); await call.pc.setLocalDescription(tuneSdp(ans));
       linkSend(call.code, { type: 'call-sdp', id: call.id, sdp: call.pc.localDescription });
     }
   } catch (e) { if (S.call === call) endCall('Bağlantı kurulamadı'); }
 }
+function tuneSdp(desc) {
+  try {
+    let sdp = desc.sdp; const lines = sdp.split('\r\n');
+    const pts = {}; lines.forEach(l => { const m = l.match(/^a=rtpmap:(\d+) (opus|H264|VP8|VP9|AV1)/i); if (m) pts[m[1]] = m[2].toLowerCase(); });
+    const has = {}; lines.forEach(l => { const m = l.match(/^a=fmtp:(\d+) /); if (m) has[m[1]] = true; });
+    const out = [];
+    lines.forEach(l => {
+      const m = l.match(/^a=fmtp:(\d+) (.*)$/);
+      if (m && pts[m[1]] === 'opus') { let f = m[2].replace(/;?\b(useinbandfec|usedtx|stereo|sprop-stereo|maxaveragebitrate|minptime)=[^;]*/g, ''); f = f.replace(/^;|;$/g, ''); l = `a=fmtp:${m[1]} ${f ? f + ';' : ''}minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=40000`; }
+      else if (m && pts[m[1]] && pts[m[1]] !== 'opus' && !/x-google-start-bitrate/.test(m[2])) l = `a=fmtp:${m[1]} ${m[2]};x-google-start-bitrate=900;x-google-min-bitrate=150;x-google-max-bitrate=1200`;
+      out.push(l);
+      const r = l.match(/^a=rtpmap:(\d+) /);
+      if (r && pts[r[1]] && !has[r[1]]) {
+        if (pts[r[1]] === 'opus') out.push(`a=fmtp:${r[1]} minptime=10;useinbandfec=1;usedtx=0;stereo=0;sprop-stereo=0;maxaveragebitrate=40000`);
+        else out.push(`a=fmtp:${r[1]} x-google-start-bitrate=900;x-google-min-bitrate=150;x-google-max-bitrate=1200`);
+        has[r[1]] = true;
+      }
+    });
+    return { type: desc.type, sdp: out.join('\r\n') };
+  } catch (e) { return desc; }
+}
+/* Şebeke değişince (Wi-Fi ↔ 5G) aramayı düşürmek yerine ICE'ı tazele (arayan taraf yapar) */
+async function iceRestart(call) {
+  if (!call || !call.pc || !call.outgoing || call.restarting || S.call !== call) return;
+  call.restarting = true;
+  try { const o = await call.pc.createOffer({ iceRestart: true }); await call.pc.setLocalDescription(tuneSdp(o)); linkSend(call.code, { type: 'call-sdp', id: call.id, sdp: call.pc.localDescription }); } catch (e) {}
+  setTimeout(() => { call.restarting = false; }, 6000);
+}
+function lowDelayReceivers(pc) {
+  try { pc.getReceivers().forEach(r => { try { if ('playoutDelayHint' in r) r.playoutDelayHint = 0; } catch (e) {} }); } catch (e) {}
+}
 function createCallPC(call) {
-  const pc = new RTCPeerConnection({ iceServers: ICE, iceCandidatePoolSize: 2, bundlePolicy: 'max-bundle' });
+  const pc = new RTCPeerConnection({ iceServers: iceServers(), iceCandidatePoolSize: 2, bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require' });
   call.pc = pc;
   call.stream.getTracks().forEach(t => pc.addTrack(t, call.stream));
   preferCodecs(pc);
@@ -1341,9 +1387,9 @@ function createCallPC(call) {
   pc.onconnectionstatechange = () => {
     if (S.call !== call) return;
     const st = pc.connectionState;
-    if (st === 'connected') { onConnected(); tunePC(pc); }
-    else if (st === 'failed') endCall('Bağlantı koptu', true);
-    else if (st === 'disconnected') { setCallStatus('Bağlantı zayıf, bekleniyor…'); setTimeout(() => { if (S.call === call && pc.connectionState === 'disconnected') endCall('Bağlantı koptu', true); }, 10000); }
+    if (st === 'connected') { onConnected(); tunePC(pc); lowDelayReceivers(pc); if (call.connected) setCallStatus(''); }
+    else if (st === 'failed') { if (call.outgoing && !call.failedOnce) { call.failedOnce = true; iceRestart(call); setTimeout(() => { if (S.call === call && pc.connectionState !== 'connected') endCall('Bağlantı koptu', true); }, 12000); } else if (!call.outgoing) setTimeout(() => { if (S.call === call && pc.connectionState !== 'connected') endCall('Bağlantı koptu', true); }, 12000); else endCall('Bağlantı koptu', true); }
+    else if (st === 'disconnected') { setCallStatus('Bağlantı zayıf, toparlanıyor…'); setTimeout(() => { if (S.call === call && pc.connectionState === 'disconnected') iceRestart(call); }, 2500); setTimeout(() => { if (S.call === call && pc.connectionState === 'disconnected') endCall('Bağlantı koptu', true); }, 20000); }
   };
 }
 function onConnected() {
@@ -1361,6 +1407,7 @@ function endCall(reason, remote) {
   try { call.stream && call.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
   $('#remote-video').srcObject = null; $('#local-video').srcObject = null;
   $('#call').classList.add('hidden'); $('#call-avatar').classList.remove('live');
+  if (S.homeDirty) { S.homeDirty = false; renderHome(); } if (S.chatDirty) { S.chatDirty = false; renderChat(); }
   const label = call.kind === 'video' ? 'Görüntülü arama' : 'Sesli arama';
   addMsg(call.code, { id: uid(), from: 'sys', text: call.startedAt ? `${label} · ${fmtDur(Date.now() - call.startedAt)}` : `${label} · ${reason || 'tamamlanmadı'}`, t: Date.now() });
   if (reason) toast(reason);

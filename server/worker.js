@@ -109,12 +109,35 @@ function json(obj) {
   return new Response(JSON.stringify(obj), { headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-store" } });
 }
 
+// Cloudflare TURN (isteğe bağlı): Worker ayarlarında TURN_KEY_ID ve TURN_API_TOKEN tanımlıysa
+// kısa ömürlü aktarma sunucusu kimlikleri üretir; farklı şebekelerdeki telefonlar arasında arama kurulmasını sağlar.
+let turnCache = { at: 0, servers: [] };
+async function turnServers(env) {
+  if (!env.TURN_KEY_ID || !env.TURN_API_TOKEN) return [];
+  if (Date.now() - turnCache.at < 20 * 60 * 1000 && turnCache.servers.length) return turnCache.servers;
+  try {
+    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${env.TURN_KEY_ID}/credentials/generate-ice-servers`, {
+      method: "POST",
+      headers: { "Authorization": `Bearer ${env.TURN_API_TOKEN}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ttl: 7200 }),
+    });
+    if (!r.ok) return turnCache.servers;
+    const j = await r.json();
+    const arr = Array.isArray(j.iceServers) ? j.iceServers : (j.iceServers ? [j.iceServers] : []);
+    turnCache = { at: Date.now(), servers: arr };
+    return arr;
+  } catch (_e) { return turnCache.servers; }
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === "/ws" || url.pathname === "/durum") {
       const hub = env.HUB.get(env.HUB.idFromName("hub"));
       return hub.fetch(req);
+    }
+    if (url.pathname === "/turn") {
+      return json({ iceServers: await turnServers(env), turn: !!(env.TURN_KEY_ID && env.TURN_API_TOKEN) });
     }
     return new Response("Yüz Yüze sunucusu çalışıyor ✓", { headers: { "content-type": "text/plain; charset=utf-8" } });
   },
