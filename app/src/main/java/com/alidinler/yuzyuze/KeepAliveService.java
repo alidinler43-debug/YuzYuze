@@ -18,6 +18,7 @@ public class KeepAliveService extends Service {
     public static final String A_DECLINE = "com.alidinler.yuzyuze.DECLINE";
     public static final String A_CALL_ON = "com.alidinler.yuzyuze.CALL_ON";
     public static final String A_CALL_OFF = "com.alidinler.yuzyuze.CALL_OFF";
+    public static final String A_HANGUP = "com.alidinler.yuzyuze.HANGUP";
 
     private static boolean inCall = false;
 
@@ -92,6 +93,9 @@ public class KeepAliveService extends Service {
             foreground(inCall);
             Notifier.cancelIncoming(this);
             WebHost.get(this).js("window.__decline && window.__decline()");
+        } else if (A_HANGUP.equals(a)) {
+            foreground(inCall);
+            WebHost.get(this).js("window.__hangup && window.__hangup()");
         } else {
             foreground(inCall);
         }

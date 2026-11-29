@@ -6,7 +6,7 @@
 //   → {type:"QACK", qid}                        ← {type:"EXPIRE", id}   (hedef bağlı değil, saklanmadı)
 //   ← {type:"OPEN", id, t}
 
-const MAX_PAYLOAD = 24 * 1024;
+const MAX_PAYLOAD = 96 * 1024;
 const INBOX_TTL_MS = 30 * 24 * 3600 * 1000;
 const INBOX_LIMIT = 300;
 const isId = (s) => typeof s === "string" && /^\d{7,15}$/.test(s);
@@ -17,6 +17,8 @@ export class Hub {
     this.sql = state.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (qid TEXT PRIMARY KEY, dst TEXT NOT NULL, src TEXT NOT NULL, payload TEXT NOT NULL, t INTEGER NOT NULL)`);
     this.sql.exec(`CREATE INDEX IF NOT EXISTS inbox_dst ON inbox (dst, qid)`);
+    // Uçtan uca şifreleme anahtar dizini: her numaranın imzalı açık anahtar paketi (sunucu özel anahtar görmez)
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS keys (id TEXT PRIMARY KEY, bundle TEXT NOT NULL, t INTEGER NOT NULL)`);
     this.seq = 0;
     // Kalp atışına nesneyi uyandırmadan cevap ver (ücretsiz kotayı korur)
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"HEARTBEAT"}', '{"type":"PONG"}')); } catch (_e) { /* eski runtime */ }
@@ -27,9 +29,10 @@ export class Hub {
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === "/durum") {
-      let bekleyen = 0; try { bekleyen = this.sql.exec("SELECT COUNT(*) AS n FROM inbox").one().n; } catch (_e) { /* ignore */ }
-      return json({ ok: true, bagli: this.state.getWebSockets().length, bekleyen, t: Date.now() });
+      let bekleyen = 0, anahtar = 0; try { bekleyen = this.sql.exec("SELECT COUNT(*) AS n FROM inbox").one().n; anahtar = this.sql.exec("SELECT COUNT(*) AS n FROM keys").one().n; } catch (_e) { /* ignore */ }
+      return json({ ok: true, bagli: this.state.getWebSockets().length, bekleyen, anahtar, dosya: true, e2e: true, t: Date.now() });
     }
+    if (url.pathname.startsWith("/key/")) return this.keyRoute(req, url.pathname.slice(5));
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("websocket gerekli", { status: 426 });
     const id = url.searchParams.get("id") || "";
     const token = url.searchParams.get("token") || "";
@@ -46,6 +49,22 @@ export class Hub {
     this.flushInbox(id, server);
     this.sweepExpired();
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async keyRoute(req, id) {
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    if (!isId(id)) return new Response("geçersiz id", { status: 400, headers: CORS });
+    if (req.method === "GET") {
+      let row = null; try { row = this.sql.exec("SELECT bundle FROM keys WHERE id = ?", id).toArray()[0]; } catch (_e) { /* ignore */ }
+      if (!row) return new Response("yok", { status: 404, headers: CORS });
+      return new Response(row.bundle, { headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+    }
+    if (req.method !== "POST") return new Response("yöntem", { status: 405, headers: CORS });
+    let kb; try { const txt = await req.text(); if (txt.length > 4096) throw new Error("büyük"); kb = JSON.parse(txt); } catch (_e) { return new Response("geçersiz", { status: 400, headers: CORS }); }
+    if (!await verifyBundle(kb, id)) return new Response("imza geçersiz", { status: 400, headers: CORS });
+    const clean = JSON.stringify({ code: kb.code, pub: { x: kb.pub.x, y: kb.pub.y }, ek: { x: kb.ek.x, y: kb.ek.y }, t: Number(kb.t) || 0, sig: kb.sig });
+    try { this.sql.exec("INSERT INTO keys (id, bundle, t) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET bundle = excluded.bundle, t = excluded.t", id, clean, Date.now()); } catch (_e) { return new Response("kayıt hatası", { status: 500, headers: CORS }); }
+    return json({ ok: true });
   }
 
   flushInbox(id, ws) {
@@ -105,8 +124,78 @@ export class Hub {
   webSocketError(ws) { try { ws.close(); } catch (_e) { /* ignore */ } }
 }
 
-function json(obj) {
-  return new Response(JSON.stringify(obj), { headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", "cache-control": "no-store" } });
+// Anahtar paketi: kimlik anahtarıyla (ECDSA P-256) kendi kendine imzalı olmalı
+async function verifyBundle(kb, id) {
+  try {
+    if (!kb || typeof kb !== "object" || kb.code !== id || !kb.pub || !kb.ek) return false;
+    for (const v of [kb.pub.x, kb.pub.y, kb.ek.x, kb.ek.y, kb.sig]) if (typeof v !== "string" || v.length > 128) return false;
+    const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: kb.pub.x, y: kb.pub.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    const msg = new TextEncoder().encode(`kb|${kb.code}|${kb.pub.x}|${kb.pub.y}|${kb.ek.x}|${kb.ek.y}|${kb.t}`);
+    const sig = Uint8Array.from(atob(kb.sig), (c) => c.charCodeAt(0));
+    return await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, msg);
+  } catch (_e) { return false; }
+}
+
+function json(obj, status = 200) {
+  return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
+}
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "content-type, x-total, x-size",
+  "access-control-max-age": "86400",
+};
+
+// ---- Dosya kutusu: her dosya için bir Durable Object; şifreli parçalar 14 gün saklanır ----
+// POST /f/{fid}/{idx}  (gövde: şifreli parça, başlıklar: x-total, x-size)
+// GET  /f/{fid}/{idx}  → parça   |  GET /f/{fid}/meta → {total, size, have}
+const FILE_TTL_MS = 14 * 24 * 3600 * 1000;
+const CHUNK_MAX = 1048576 + 64;      // 1 MB + AES-GCM etiketi
+const CHUNKS_MAX = 300;              // 300 MB
+const isFid = (s) => typeof s === "string" && /^[0-9a-f]{32}$/.test(s);
+
+export class FileBox {
+  constructor(state) { this.state = state; this.storage = state.storage; }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const parts = url.pathname.split("/").filter(Boolean); // ["f", fid, idx|meta]
+    const what = parts[2] || "";
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    const meta = (await this.storage.get("meta")) || null;
+    if (meta && Date.now() - meta.t > FILE_TTL_MS) { await this.storage.deleteAll(); return new Response("süresi doldu", { status: 404, headers: CORS }); }
+
+    if (what === "meta") {
+      if (!meta) return new Response("yok", { status: 404, headers: CORS });
+      return json({ total: meta.total, size: meta.size, have: meta.have, t: meta.t });
+    }
+    const idx = Number(what);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= CHUNKS_MAX) return new Response("geçersiz parça", { status: 400, headers: CORS });
+
+    if (req.method === "POST") {
+      const total = Number(req.headers.get("x-total") || 0), size = Number(req.headers.get("x-size") || 0);
+      if (!(total >= 1 && total <= CHUNKS_MAX) || idx >= total) return new Response("geçersiz", { status: 400, headers: CORS });
+      const buf = await req.arrayBuffer();
+      if (buf.byteLength < 16 || buf.byteLength > CHUNK_MAX) return new Response("parça boyutu", { status: 413, headers: CORS });
+      const m = meta || { total, size, have: 0, t: Date.now() };
+      if (m.total !== total) return new Response("parça sayısı uyuşmuyor", { status: 409, headers: CORS });
+      const existed = await this.storage.get("c" + idx);
+      await this.storage.put("c" + idx, buf);
+      if (!existed) m.have = (m.have || 0) + 1;
+      await this.storage.put("meta", m);
+      if (!meta) { try { await this.storage.setAlarm(Date.now() + FILE_TTL_MS + 60000); } catch (_e) { /* ignore */ } }
+      return json({ ok: true, have: m.have, total: m.total });
+    }
+    if (req.method === "GET") {
+      const c = await this.storage.get("c" + idx);
+      if (!c) return new Response("yok", { status: 404, headers: CORS });
+      return new Response(c, { headers: { ...CORS, "content-type": "application/octet-stream", "cache-control": "private, max-age=3600" } });
+    }
+    return new Response("yöntem", { status: 405, headers: CORS });
+  }
+
+  async alarm() { try { await this.storage.deleteAll(); } catch (_e) { /* ignore */ } }
 }
 
 // Cloudflare TURN (isteğe bağlı): Worker ayarlarında TURN_KEY_ID ve TURN_API_TOKEN tanımlıysa
@@ -132,9 +221,17 @@ async function turnServers(env) {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.pathname === "/ws" || url.pathname === "/durum") {
+    if (url.pathname === "/ws" || url.pathname === "/durum" || url.pathname.startsWith("/key/")) {
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
       const hub = env.HUB.get(env.HUB.idFromName("hub"));
       return hub.fetch(req);
+    }
+    if (url.pathname.startsWith("/f/")) {
+      const fid = url.pathname.split("/")[2] || "";
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+      if (!isFid(fid) || !env.FILES) return new Response("geçersiz dosya", { status: 400, headers: CORS });
+      const box = env.FILES.get(env.FILES.idFromName(fid));
+      return box.fetch(req);
     }
     if (url.pathname === "/turn") {
       return json({ iceServers: await turnServers(env), turn: !!(env.TURN_KEY_ID && env.TURN_API_TOKEN) });

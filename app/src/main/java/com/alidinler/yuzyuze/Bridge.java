@@ -35,7 +35,18 @@ public class Bridge {
 
     @JavascriptInterface
     public void notify(final String title, final String body, final String code) {
-        ui.post(new Runnable() { public void run() { Notifier.message(app, title, body, code); } });
+        ui.post(new Runnable() { public void run() { Notifier.message(app, title, body, code, null); } });
+    }
+
+    /** Fotoğraflı mesaj bildirimi (photo: data:image/...;base64 ya da boş) */
+    @JavascriptInterface
+    public void notify2(final String title, final String body, final String code, final String photo) {
+        ui.post(new Runnable() { public void run() { Notifier.message(app, title, body, code, Notifier.decodePhoto(photo)); } });
+    }
+
+    @JavascriptInterface
+    public void callRinging2(final String name, final String kind, final String photo) {
+        ui.post(new Runnable() { public void run() { Notifier.incoming(app, name, kind, Notifier.decodePhoto(photo)); } });
     }
 
     @JavascriptInterface
@@ -103,7 +114,7 @@ public class Bridge {
 
     @JavascriptInterface
     public void callRinging(final String name, final String kind) {
-        ui.post(new Runnable() { public void run() { Notifier.incoming(app, name, kind); } });
+        ui.post(new Runnable() { public void run() { Notifier.incoming(app, name, kind, null); } });
     }
 
     @JavascriptInterface
@@ -211,6 +222,121 @@ public class Bridge {
             try {
                 Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + app.getPackageName()));
                 if (a != null) a.startActivity(i); else { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(i); }
+            } catch (Exception ignored) { }
+        } });
+    }
+
+    /* ---------- Dosya kaydetme: JS parça parça (base64) gönderir, telefon galeriye/İndirilenler'e yazar ---------- */
+    private java.io.OutputStream fileOut;
+    private android.net.Uri fileUri;
+    private java.io.File fileTmp;
+    private String fileMime;
+
+    @JavascriptInterface
+    public boolean fileBegin(String name, String mime, String kind) {
+        fileClose();
+        try {
+            String safe = (name == null || name.trim().isEmpty() ? "dosya" : name).replaceAll("[\\\\/:*?\"<>|]", "_");
+            if (safe.length() > 100) safe = safe.substring(safe.length() - 100);
+            fileMime = mime == null || mime.isEmpty() ? "application/octet-stream" : mime;
+            boolean media = "image".equals(kind) || "video".equals(kind) || "audio".equals(kind);
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe);
+                cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, fileMime);
+                android.net.Uri coll;
+                if ("image".equals(kind)) { coll = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/YuzYuze"); }
+                else if ("video".equals(kind)) { coll = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/YuzYuze"); }
+                else if ("audio".equals(kind)) { coll = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MUSIC + "/YuzYuze"); }
+                else { coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/YuzYuze"); }
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                fileUri = app.getContentResolver().insert(coll, cv);
+                if (fileUri == null) return false;
+                fileOut = app.getContentResolver().openOutputStream(fileUri);
+                return fileOut != null;
+            }
+            // Android 8–9: uygulamanın kendi dışsal klasörü (FileProvider ile açılır)
+            java.io.File dir = new java.io.File(app.getExternalFilesDir(null), media ? "medya" : "belgeler");
+            dir.mkdirs();
+            fileTmp = new java.io.File(dir, System.currentTimeMillis() + "_" + safe);
+            fileOut = new java.io.FileOutputStream(fileTmp);
+            return true;
+        } catch (Exception e) {
+            fileClose();
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean fileChunk(String b64) {
+        try {
+            if (fileOut == null) return false;
+            fileOut.write(android.util.Base64.decode(b64, android.util.Base64.DEFAULT));
+            return true;
+        } catch (Exception e) { return false; }
+    }
+
+    /** Yazmayı bitirir, dosyanın adresini döner ("" başarısız). */
+    @JavascriptInterface
+    public String fileEnd() {
+        try {
+            if (fileOut == null) return "";
+            fileOut.flush(); fileOut.close(); fileOut = null;
+            if (fileUri != null && android.os.Build.VERSION.SDK_INT >= 29) {
+                android.content.ContentValues cv = new android.content.ContentValues();
+                cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                app.getContentResolver().update(fileUri, cv, null, null);
+                String u = fileUri.toString(); fileUri = null; return u;
+            }
+            if (fileTmp != null) {
+                android.net.Uri u = androidx.core.content.FileProvider.getUriForFile(app, app.getPackageName() + ".files", fileTmp);
+                if (fileMime != null && fileMime.startsWith("image/") || fileMime != null && fileMime.startsWith("video/")) {
+                    try { android.media.MediaScannerConnection.scanFile(app, new String[]{fileTmp.getAbsolutePath()}, new String[]{fileMime}, null); } catch (Exception ignored) { }
+                }
+                fileTmp = null; return u.toString();
+            }
+            return "";
+        } catch (Exception e) {
+            fileClose();
+            return "";
+        }
+    }
+
+    private void fileClose() {
+        try { if (fileOut != null) fileOut.close(); } catch (Exception ignored) { }
+        fileOut = null;
+        try { if (fileUri != null && android.os.Build.VERSION.SDK_INT >= 29) app.getContentResolver().delete(fileUri, null, null); } catch (Exception ignored) { }
+        fileUri = null; fileTmp = null;
+    }
+
+    /** Kaydedilmiş dosyayı sistemdeki uygun uygulamayla açar. */
+    @JavascriptInterface
+    public void openFile(final String uri, final String mime) {
+        ui.post(new Runnable() { public void run() {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW);
+                i.setDataAndType(android.net.Uri.parse(uri), mime == null || mime.isEmpty() ? "*/*" : mime);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                MainActivity a = host.activity();
+                Intent ch = Intent.createChooser(i, "Aç");
+                if (a != null) a.startActivity(ch); else { ch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); app.startActivity(ch); }
+            } catch (Exception ignored) { }
+        } });
+    }
+
+    /** Titreşim deseni: "300,120,300" (ms: titre, bekle, titre…) */
+    @JavascriptInterface
+    public void vibrate(final String csv) {
+        ui.post(new Runnable() { public void run() {
+            try {
+                String[] parts = (csv == null ? "200" : csv).split(",");
+                long[] pat = new long[parts.length + 1]; pat[0] = 0;
+                for (int i = 0; i < parts.length; i++) pat[i + 1] = Math.max(0, Math.min(3000, Long.parseLong(parts[i].trim())));
+                android.os.Vibrator v;
+                if (android.os.Build.VERSION.SDK_INT >= 31) { android.os.VibratorManager vm = (android.os.VibratorManager) app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE); v = vm == null ? null : vm.getDefaultVibrator(); }
+                else v = (android.os.Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
+                if (v == null || !v.hasVibrator()) return;
+                v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1));
             } catch (Exception ignored) { }
         } });
     }

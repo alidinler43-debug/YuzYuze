@@ -49,6 +49,7 @@ public final class WebHost {
     public volatile boolean foreground = false;
     public boolean keepAwake = false;
     ValueCallback<Uri[]> fileCallback;
+    Uri cameraUri;
 
     private WebHost(Context app) {
         this.app = app;
@@ -134,10 +135,34 @@ public final class WebHost {
                 if (a == null) { callback.onReceiveValue(null); return true; }
                 if (fileCallback != null) fileCallback.onReceiveValue(null);
                 fileCallback = callback;
+                cameraUri = null;
                 try {
-                    a.startActivityForResult(params.createIntent(), MainActivity.RC_FILE);
+                    String[] types = params.getAcceptTypes();
+                    boolean wantsImage = false, wantsVideo = false;
+                    if (types != null) for (String t : types) { if (t == null) continue; if (t.startsWith("image")) wantsImage = true; if (t.startsWith("video")) wantsVideo = true; }
+                    Intent intent;
+                    if (params.isCaptureEnabled() && wantsImage
+                            && ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        // Kamera: fotoğrafı önbelleğe çek, FileProvider adresini sayfaya ver
+                        java.io.File dir = new java.io.File(app.getCacheDir(), "kamera"); dir.mkdirs();
+                        java.io.File f = new java.io.File(dir, "foto_" + System.currentTimeMillis() + ".jpg");
+                        cameraUri = androidx.core.content.FileProvider.getUriForFile(app, app.getPackageName() + ".files", f);
+                        intent = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                        intent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraUri);
+                        intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } else {
+                        intent = new Intent(Intent.ACTION_GET_CONTENT);
+                        intent.addCategory(Intent.CATEGORY_OPENABLE);
+                        if (wantsImage && wantsVideo) { intent.setType("*/*"); intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"}); }
+                        else if (wantsImage) intent.setType("image/*");
+                        else if (wantsVideo) intent.setType("video/*");
+                        else intent.setType("*/*");
+                        if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                        intent = Intent.createChooser(intent, wantsImage || wantsVideo ? "Fotoğraf / video seç" : "Belge seç");
+                    }
+                    a.startActivityForResult(intent, MainActivity.RC_FILE);
                 } catch (Exception e) {
-                    fileCallback = null;
+                    fileCallback = null; cameraUri = null;
                     callback.onReceiveValue(null);
                 }
                 return true;

@@ -177,11 +177,21 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == RC_FILE && host.fileCallback != null) {
             Uri[] result = null;
-            if (resultCode == RESULT_OK && data != null) {
-                result = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
+            if (resultCode == RESULT_OK) {
+                if (data != null && data.getClipData() != null) {
+                    int n = data.getClipData().getItemCount();
+                    ArrayList<Uri> list = new ArrayList<>();
+                    for (int i = 0; i < n; i++) { Uri u = data.getClipData().getItemAt(i).getUri(); if (u != null) list.add(u); }
+                    result = list.toArray(new Uri[0]);
+                } else if (data != null && data.getData() != null) {
+                    result = new Uri[]{data.getData()};
+                } else if (host.cameraUri != null) {
+                    result = new Uri[]{host.cameraUri};
+                }
             }
             host.fileCallback.onReceiveValue(result);
             host.fileCallback = null;
+            host.cameraUri = null;
         }
     }
 }
