@@ -649,7 +649,7 @@ $('#me-nettest').addEventListener('click', async () => {
   $('#sheet-me').classList.add('hidden'); toast('Bağlantı test ediliyor… (7 sn)', 3000);
   const r = await iceTest();
   let durum = '';
-  try { const r0 = await fetch(serverBase() + '/durum', { cache: 'no-store' }); const j = await r0.json(); durum = ` · ${j.bagli} kişi bağlı · kayıt ${j.kv ? '✓' : '✗'}`; } catch (e) { durum = ' · sunucuya erişilemedi'; }
+  try { const r0 = await fetch(serverBase() + '/durum', { cache: 'no-store' }); const j = await r0.json(); durum = ` · ${j.bagli} kişi bağlı · mesaj kutusu ${(j.kv || typeof j.bekleyen === 'number') ? '✓' : '✗'}${typeof j.bekleyen === 'number' ? ' (' + j.bekleyen + ' bekleyen)' : ''}`; } catch (e) { durum = ' · sunucuya erişilemedi'; }
   const sunucu = (T && T.ready ? '✓ bağlı' : '✗ bağlı değil') + ' (' + (T && T.name === 'peerjs' ? 'yedek sunucu PeerJS — mesaj kutusu yok' : serverHost()) + ')' + durum;
   const open = Object.values(S.links).filter(l => l.open).length, direct = Object.values(S.links).filter(l => l.open && l.dc && l.dc.readyState === 'open').length;
   ask({ title: 'Bağlantı testi', text: `Sinyal sunucusu: ${sunucu}\nDoğrudan bağlantı (STUN): ${r.srflx ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAktarma sunucusu (TURN): ${r.relay ? '✓ çalışıyor' : '✗ ulaşılamadı'}\nAçık oturum: ${open} (doğrudan ${direct}, aktarmalı ${open - direct})\n\nTURN ✗ ise iki telefon farklı şebekelerdeyken görüntülü arama kurulamayabilir; mesajlar yine de sunucu üzerinden gider.`, ok: 'Tamam' });
@@ -919,6 +919,7 @@ function finishOpen(link) {
   clearTimeout(link.authTimer); link.open = true; link.mismatch = false; setOnline(code, true); ensureContact(code);
   linkSend(code, { type: 'hello', name: S.me.name });
   flushPending(code); if (S.activeChat === code) { sendRead(code); renderChatHead(); }
+  if (S.call && S.call.code === code && S.call.outgoing && S.call.state === 'ringing') linkSend(code, { type: 'call-ring', id: S.call.id, kind: S.call.kind, name: S.me.name });
 }
 
 async function startTransport() {
@@ -989,7 +990,8 @@ function linkPath(code) { const l = S.links[code]; return l && l.open ? (l.dc &&
 function probe(code, force) {
   const ctp = findContact(code); const gap = (ctp && ctp.seen) ? 15000 : 240000; // hiç görülmemiş numaralar seyrek yoklanır
   if (!force && Date.now() - (S.probed[code] || 0) < gap) return; S.probed[code] = Date.now();
-  T.send(code, { ch: 'data', t: 'probe' });
+  const lp = S.links[code];
+  T.send(code, { ch: 'data', t: 'probe', open: !!(lp && lp.open) });
 }
 function wantLink(code) {
   if (isBot(code) || !T || !T.ready || !isCode(code) || code === S.me.code) return;
@@ -1031,14 +1033,28 @@ function startAuth(link) {
   clearTimeout(link.authTimer);
   link.authTimer = setTimeout(() => { if (S.links[link.code] === link && !link.open && !link.mismatch) link.authStarted = false; }, 12000);
 }
+/* Karşı taraf oturumu kaybetmiş (uygulama yeniden başlamış) ama biz açık sanıyorsak: baştan doğrula */
+function reauth(link) {
+  link.open = false; link.verified = false; link.authStarted = false; link.theirPub = null; link.theirFp = null; link.mismatch = false;
+  clearTimeout(link.authTimer);
+  if (S.activeChat === link.code) renderChatHead();
+  startAuth(link);
+}
 function handleLinkMessage(link, d) {
   if (!d || typeof d !== 'object') return;
   link.lastSeen = Date.now();
   if (!link.open) { // doğrulanmadan hiçbir mesaj işlenmez
     if (d.type === 'auth') { if (!link.authStarted) startAuth(link); onAuth(link, d); }
     else if (d.type === 'auth-sig') onAuth(link, d);
+    else if (d.type !== 'resync' && d.type !== 'pong') {
+      // karşı taraf bizi "açık" sanıyor; haber ver ve el sıkışmayı başlat
+      if (!link.lastResync || Date.now() - link.lastResync > 4000) { link.lastResync = Date.now(); rawSend(link, { type: 'resync' }); }
+      startAuth(link);
+    }
     return;
   }
+  if (d.type === 'auth' || d.type === 'resync') { reauth(link); if (d.type === 'auth') onAuth(link, d); return; }
+  if (d.type === 'auth-sig') return;
   if (d.type === 'ping') { rawSend(link, { type: 'pong' }); return; }
   if (d.type === 'pong') return;
   onData(link.code, d);
@@ -1091,7 +1107,8 @@ async function onSignal(code, m) {
   if (m.t === 'leave') { const l = S.links[code]; if (l) dropLink(l); setOnline(code, false); return; }
   if (m.t === 'probe') {
     const l = getLink(code); l.lastSeen = Date.now();
-    if (!m.r) T.send(code, { ch: 'data', t: 'probe', r: 1 });
+    if (!m.r) T.send(code, { ch: 'data', t: 'probe', r: 1, open: !!l.open });
+    if (l.open && m.open === false) reauth(l);
     startAuth(l);
     if (S.me.code < code) ensurePC(l, true);
     if (S.activeChat === code) renderChatHead();
@@ -1352,7 +1369,7 @@ function showCallUI() {
   const call = S.call; const video = call.kind === 'video';
   paintAvatar($('#call-avatar'), call.code, displayName(call.code));
   $('#call-name').textContent = displayName(call.code);
-  $('#audio-hero').classList.toggle('hidden', video);
+  $('#audio-hero').classList.remove('hidden'); $('#remote-video').classList.add('hidden');
   const hasLocal = video && !!call.stream;
   $('#local-video').classList.toggle('hidden', !hasLocal);
   $('#btn-mute').classList.toggle('hidden', !call.stream);
@@ -1366,6 +1383,7 @@ function showCallUI() {
 }
 function attachRemote(rs) {
   const rv = $('#remote-video'); if (rv.srcObject !== rs) rv.srcObject = rs; rv.muted = false; rv.volume = 1; rv.play().catch(() => {});
+  if (S.call && S.call.kind === 'video') { rv.classList.remove('hidden'); $('#audio-hero').classList.add('hidden'); }
 }
 function setCallStatus(t) { $('#call-status').textContent = t; }
 let timerT = null;
