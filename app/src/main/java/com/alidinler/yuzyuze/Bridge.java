@@ -245,10 +245,10 @@ public class Bridge {
                 cv.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, safe);
                 cv.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, fileMime);
                 android.net.Uri coll;
-                if ("image".equals(kind)) { coll = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/YuzYuze"); }
-                else if ("video".equals(kind)) { coll = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/YuzYuze"); }
-                else if ("audio".equals(kind)) { coll = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MUSIC + "/YuzYuze"); }
-                else { coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/YuzYuze"); }
+                if ("image".equals(kind)) { coll = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Connect"); }
+                else if ("video".equals(kind)) { coll = android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/Connect"); }
+                else if ("audio".equals(kind)) { coll = android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_MUSIC + "/Connect"); }
+                else { coll = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI; cv.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/Connect"); }
                 cv.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
                 fileUri = app.getContentResolver().insert(coll, cv);
                 if (fileUri == null) return false;
@@ -336,9 +336,44 @@ public class Bridge {
                 if (android.os.Build.VERSION.SDK_INT >= 31) { android.os.VibratorManager vm = (android.os.VibratorManager) app.getSystemService(Context.VIBRATOR_MANAGER_SERVICE); v = vm == null ? null : vm.getDefaultVibrator(); }
                 else v = (android.os.Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
                 if (v == null || !v.hasVibrator()) return;
+                if (pat.length == 2 && pat[1] == 0) { v.cancel(); return; } // "0" → durdur
                 v.vibrate(android.os.VibrationEffect.createWaveform(pat, -1));
             } catch (Exception ignored) { }
         } });
+    }
+
+    /* ---------- Birlikte izle: web sayfası oynatıcısı (CSS piksel → cihaz pikseli) ---------- */
+    private int dp(double css) { return (int) Math.round(css * app.getResources().getDisplayMetrics().density); }
+
+    @JavascriptInterface
+    public boolean webSupported() { return true; }
+
+    @JavascriptInterface
+    public void webOpen(final String url, final double top, final double bottom) {
+        ui.post(new Runnable() { public void run() {
+            MainActivity a = host.activity(); if (a == null || url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return;
+            WebPlayer.open(a, a.holder(), url, dp(top), dp(bottom));
+        } });
+    }
+
+    @JavascriptInterface
+    public void webBounds(final double top, final double bottom) {
+        ui.post(new Runnable() { public void run() { WebPlayer.bounds(dp(top), dp(bottom)); } });
+    }
+
+    @JavascriptInterface
+    public void webShow(final boolean on) {
+        ui.post(new Runnable() { public void run() { WebPlayer.show(on); } });
+    }
+
+    @JavascriptInterface
+    public void webCmd(final String json) {
+        ui.post(new Runnable() { public void run() { WebPlayer.cmd(json); } });
+    }
+
+    @JavascriptInterface
+    public void webClose() {
+        ui.post(new Runnable() { public void run() { WebPlayer.close(); } });
     }
 
     @JavascriptInterface

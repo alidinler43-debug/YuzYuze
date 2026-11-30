@@ -51,7 +51,7 @@ public final class Notifier {
             PendingIntent hangPi = PendingIntent.getForegroundService(c, 5, hang, FLAGS);
             NotificationCompat.Builder b = new NotificationCompat.Builder(c, App.CH_ONGOING)
                     .setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("Yüz Yüze · görüşme sürüyor")
+                    .setContentTitle("Connect · görüşme sürüyor")
                     .setContentText("Dokunarak görüşmeye dön")
                     .setOngoing(true)
                     .setSilent(true)
@@ -59,13 +59,13 @@ public final class Notifier {
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setCategory(NotificationCompat.CATEGORY_CALL)
                     .setContentIntent(open(c, MainActivity.ACT_SHOW, null, 0));
-            try { b.setStyle(NotificationCompat.CallStyle.forOngoingCall(new Person.Builder().setName("Yüz Yüze").build(), hangPi)); }
+            try { b.setStyle(NotificationCompat.CallStyle.forOngoingCall(new Person.Builder().setName("Connect").build(), hangPi)); }
             catch (Exception e) { b.addAction(0, "Kapat", hangPi); }
             return b.build();
         }
         return new NotificationCompat.Builder(c, App.CH_LINK)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Yüz Yüze")
+                .setContentTitle("Connect")
                 .setContentText("Arka planda bağlı")
                 .setOngoing(true)
                 .setSilent(true)
@@ -108,7 +108,7 @@ public final class Notifier {
     }
 
     static Person person(String name, String key, Bitmap photo) {
-        Person.Builder pb = new Person.Builder().setName(name == null || name.isEmpty() ? "Yüz Yüze" : name).setImportant(true);
+        Person.Builder pb = new Person.Builder().setName(name == null || name.isEmpty() ? "Connect" : name).setImportant(true);
         if (key != null) pb.setKey(key);
         if (photo != null) { try { pb.setIcon(IconCompat.createWithBitmap(circle(photo))); } catch (Exception ignored) { } }
         return pb.build();

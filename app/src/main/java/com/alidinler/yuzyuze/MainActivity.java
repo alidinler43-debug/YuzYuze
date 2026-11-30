@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        WebPlayer.close();
         host.detach(this);
         super.onDestroy();
     }
@@ -105,6 +106,8 @@ public class MainActivity extends Activity {
             }
         });
     }
+
+    public FrameLayout holder() { return holder; }
 
     public void applyKeepAwake() {
         if (host != null && host.keepAwake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
