@@ -186,9 +186,9 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 #w-sub{font-size:12.5px;color:#9aa6bd;font-weight:700}
 #w-sub.on{color:var(--green)}
 #watch-ov header .iconbtn{color:#fff}
-#w-stage{flex:1;position:relative;display:grid;place-items:center;min-height:0;background:#000}
-#w-video{width:100%;height:100%;object-fit:contain;background:#000}
-#w-yt{width:100%;height:100%}
+#w-stage{flex:1;position:relative;display:grid;place-items:center;min-height:0;background:#000;overflow:hidden}
+#w-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#w-yt{position:absolute;inset:0;width:100%;height:100%}
 #w-yt iframe{width:100%;height:100%;border:0}
 #w-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:#cbd5e1;font-weight:700;background:rgba(0,0,0,.6)}
 #w-ctl{display:flex;align-items:center;gap:10px;padding:10px 14px calc(var(--sab) + 12px);background:#0b0f17}
@@ -213,6 +213,19 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 #w-callbtn .cdot{position:absolute;right:7px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px #0b0f17}
 #w-callbtn.act{background:rgba(61,214,140,.18)}
 #call.mini.inwatch{opacity:0;pointer-events:none}
+.wfs{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;background:rgba(255,255,255,.12)}
+.wfs svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+/* Tam ekran (yan çevrilmiş) izleme */
+#watch-ov.fs header{display:none}
+#watch-ov.fs #w-stage{position:fixed;inset:0;z-index:1}
+#watch-ov.fs #w-ctl{position:fixed;left:0;right:0;bottom:0;z-index:2;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.78));padding:28px max(18px,env(safe-area-inset-right)) calc(var(--sab) + 12px) max(18px,env(safe-area-inset-left));transition:opacity .25s}
+#watch-ov.fs.ctloff #w-ctl{opacity:0;pointer-events:none}
+#watch-ov.fs #w-call{position:fixed;top:12px;right:max(12px,env(safe-area-inset-right));z-index:3;padding:0;background:none;border:0}
+#watch-ov.fs #w-call .wc-btns{display:none}
+#watch-ov.fs #w-call .wc-tile{width:min(24vw,220px);box-shadow:0 8px 24px rgba(0,0,0,.6);border:2px solid rgba(255,255,255,.25)}
+#watch-ov.fs.fsweb #w-call{display:none}
+#watch-ov.fs.fill #w-video{object-fit:cover}
+#w-zoom.on{background:var(--accent);color:var(--accent-ink)}
 #watch-pill{position:fixed;left:50%;bottom:calc(var(--sab) + 88px);transform:translateX(-50%);z-index:40;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:9px 16px;font-weight:800;font-size:13px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .wpick{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;margin-bottom:10px}
 .wpick button{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;text-align:left}
@@ -869,7 +882,7 @@ html.hx,html.hx body{font-family:var(--hn-bf)}
       <button id="wc-end" class="wc-b red"><svg viewBox="0 0 24 24"><path d="M3 15.5c5-4.7 13-4.7 18 0l-2.3 2.6-3.6-1.6v-2.6a12 12 0 0 0-6.2 0v2.6l-3.6 1.6z"/></svg><span>Kapat</span></button>
     </div>
   </div>
-  <div id="w-ctl"><button id="w-prev" class="wnav hidden" aria-label="Önceki">⏮</button><button id="w-play" class="micbtn" aria-label="Oynat"></button><button id="w-next" class="wnav hidden" aria-label="Sonraki">⏭</button><input id="w-seek" type="range" min="0" max="1000" value="0"><span id="w-time">0:00 / 0:00</span></div>
+  <div id="w-ctl"><button id="w-prev" class="wnav hidden" aria-label="Önceki">⏮</button><button id="w-play" class="micbtn" aria-label="Oynat"></button><button id="w-next" class="wnav hidden" aria-label="Sonraki">⏭</button><input id="w-seek" type="range" min="0" max="1000" value="0"><span id="w-time">0:00 / 0:00</span><button id="w-zoom" class="wfs hidden" aria-label="Ekranı doldur"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 12h10M7 12l2-2M7 12l2 2M17 12l-2-2M17 12l-2 2"/></svg></button><button id="w-fs" class="wfs" aria-label="Tam ekran (yan çevir)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>
 </div>
 <div id="watch-pill" class="hidden">🎬 İzleme sürüyor · Dön</div>
 <div id="sheet-music" class="scrim hidden">
@@ -2346,8 +2359,37 @@ function loadWebPlayer(url) {
 /* --- ekran --- */
 const ICON_WPLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>', ICON_WPAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
 function openWatch() { if (!W) return; if (S.call && !S.call.mini) minimizeCall(); $('#watch-ov').classList.remove('hidden'); setTimeout(syncCallInWatch, 0); $('#watch-pill').classList.add('hidden'); if (WP.srcId !== W.id || (!WP.ready && WP.kind !== 'web')) { WP.srcId = W.id; loadPlayer(); } else if (WP.kind === 'web' && WEBP()) { try { Android.webShow(true); } catch (e) {} setTimeout(webPlace, 50); } paintWatch(); startTicks(); clearInterval(WP.uiT); WP.uiT = setInterval(paintTime, 400); }
-function minimizeWatch() { if (WP.kind === 'web' && WEBP()) { try { Android.webShow(false); } catch (e) {} } $('#watch-ov').classList.add('hidden'); syncCallInWatch(); if (W && W.state === 'live') $('#watch-pill').classList.remove('hidden'); }
-function closeWatch(silent) { if (WP.kind === 'web' && WEBP()) { try { Android.webClose(); } catch (e) {} } $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); syncCallInWatch(); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} $('#w-yt').innerHTML = ''; WP.kind = null; WP.ready = false; WP.srcId = null; }
+/* Tam ekran izleme: yan çevir, videoyu bütün ekrana yay. Geri tuşu ya da düğme ile çıkılır. */
+let WFS = false, fsHideT = null;
+const ICON_FS_IN = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>', ICON_FS_OUT = '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function fsCtlShow() { const ov = $('#watch-ov'); ov.classList.remove('ctloff'); clearTimeout(fsHideT); if (WFS && WP.kind !== 'yt') fsHideT = setTimeout(() => { if (WFS && wpPlaying()) ov.classList.add('ctloff'); }, 3500); }
+function enterWatchFs() {
+  if (WFS || !W) return; WFS = true;
+  const ov = $('#watch-ov'); ov.classList.add('fs'); ov.classList.toggle('fsweb', WP.kind === 'web');
+  $('#w-fs').innerHTML = ICON_FS_OUT; $('#w-fs').setAttribute('aria-label', 'Tam ekrandan çık');
+  if (NATIVE && typeof Android.watchFullscreen === 'function') { try { Android.watchFullscreen(true); } catch (e) {} }
+  else { try { const r = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (r && r.then) r.then(() => { try { screen.orientation.lock('landscape').catch(() => {}); } catch (e) {} }).catch(() => {}); } catch (e) {} }
+  if (WP.kind === 'web') { setTimeout(webPlace, 60); setTimeout(webPlace, 600); toast('Çıkmak için telefonun geri tuşuna bas', 2600); }
+  $('#w-zoom').classList.toggle('hidden', !(WP.kind === 'file' || WP.kind === 'url'));
+  fsCtlShow();
+}
+function exitWatchFs() {
+  if (!WFS) return; WFS = false; clearTimeout(fsHideT);
+  const ov = $('#watch-ov'); ov.classList.remove('fs', 'fsweb', 'ctloff'); $('#w-zoom').classList.add('hidden');
+  $('#w-fs').innerHTML = ICON_FS_IN; $('#w-fs').setAttribute('aria-label', 'Tam ekran (yan çevir)');
+  if (NATIVE && typeof Android.watchFullscreen === 'function') { try { Android.watchFullscreen(false); } catch (e) {} }
+  else { try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {} try { screen.orientation.unlock(); } catch (e) {} }
+  if (WP.kind === 'web') { setTimeout(webPlace, 60); setTimeout(webPlace, 600); }
+}
+$('#w-zoom').addEventListener('click', e => { e.stopPropagation(); const on = !$('#watch-ov').classList.contains('fill'); $('#watch-ov').classList.toggle('fill', on); $('#w-zoom').classList.toggle('on', on); $('#w-zoom').setAttribute('aria-label', on ? 'Videonun tamamını göster' : 'Ekranı doldur'); toast(on ? 'Ekranı dolduruyor (kenarlar biraz kesilir)' : 'Videonun tamamı görünüyor', 1600); fsCtlShow(); });
+$('#w-fs').addEventListener('click', e => { e.stopPropagation(); if (WFS) exitWatchFs(); else enterWatchFs(); });
+$('#w-stage').addEventListener('click', () => { if (!WFS) return; const ov = $('#watch-ov'); if (ov.classList.contains('ctloff')) fsCtlShow(); else { ov.classList.add('ctloff'); clearTimeout(fsHideT); } });
+$('#w-ctl').addEventListener('pointerdown', () => { if (WFS) fsCtlShow(); });
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && WFS && !NATIVE) exitWatchFs(); });
+/* Sayfadaki oynatıcının kendi tam ekranı (YouTube/site tuşu): Android yan çevirir; çıkınca oynatıcıyı yerine oturt */
+window.__fs = on => { if (!on && WP.kind === 'web') { setTimeout(webPlace, 80); setTimeout(webPlace, 700); } };
+function minimizeWatch() { exitWatchFs(); if (NATIVE && typeof Android.exitCustomFullscreen === 'function') { try { Android.exitCustomFullscreen(); } catch (e) {} } if (WP.kind === 'web' && WEBP()) { try { Android.webShow(false); } catch (e) {} } $('#watch-ov').classList.add('hidden'); syncCallInWatch(); if (W && W.state === 'live') $('#watch-pill').classList.remove('hidden'); }
+function closeWatch(silent) { exitWatchFs(); if (NATIVE && typeof Android.exitCustomFullscreen === 'function') { try { Android.exitCustomFullscreen(); } catch (e) {} } if (WP.kind === 'web' && WEBP()) { try { Android.webClose(); } catch (e) {} } $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); syncCallInWatch(); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} $('#w-yt').innerHTML = ''; WP.kind = null; WP.ready = false; WP.srcId = null; }
 function endWatch(byMe, remote) {
   if (!W) return; const w = W; const wasLive = w.state === 'live'; if (byMe && w.state !== 'ended') watchSend({ a: 'end' });
   w.state = 'ended'; const mins = Math.max(1, Math.round((Date.now() - w.t) / 60000));
@@ -2367,7 +2409,7 @@ function paintWatch() {
   $('#w-play').disabled = !WP.ready || W.state !== 'live'; $('#w-seek').disabled = !WP.ready || W.state !== 'live';
   paintTime();
 }
-function paintTime() { if (!W) return; const d = wpDur(), p = wpPos(); if (!WP.seeking) $('#w-seek').value = d ? Math.round(p / d * 1000) : 0; $('#w-time').textContent = `${fmtSec(p)} / ${fmtSec(d)}`; const b = $('#w-play'); const pl = wpPlaying(); if (b.dataset.pl !== String(pl)) { b.dataset.pl = String(pl); b.innerHTML = pl ? ICON_WPAUSE : ICON_WPLAY; } }
+function paintTime() { if (!W) return; const fsb = $('#w-fs'); const mus = !!(W.src && W.src.music); if (fsb.classList.contains('hidden') !== mus) fsb.classList.toggle('hidden', mus); const d = wpDur(), p = wpPos(); if (!WP.seeking) $('#w-seek').value = d ? Math.round(p / d * 1000) : 0; $('#w-time').textContent = `${fmtSec(p)} / ${fmtSec(d)}`; const b = $('#w-play'); const pl = wpPlaying(); if (b.dataset.pl !== String(pl)) { b.dataset.pl = String(pl); b.innerHTML = pl ? ICON_WPAUSE : ICON_WPLAY; } }
 $('#w-play').addEventListener('click', () => { if (!W || !WP.ready) return; WP.suppress = Date.now() + 800; if (wpPlaying()) { wpPause(); W.playing = false; sendSync('pause'); } else { wpPlay(); W.playing = true; sendSync('play'); } paintWatch(); });
 $('#w-seek').addEventListener('input', () => { WP.seeking = true; const d = wpDur(); $('#w-time').textContent = `${fmtSec($('#w-seek').value / 1000 * d)} / ${fmtSec(d)}`; });
 $('#w-seek').addEventListener('change', () => { WP.seeking = false; if (!W || !WP.ready) return; const d = wpDur(); const t = $('#w-seek').value / 1000 * d; WP.suppress = Date.now() + 1200; wpSeek(t); sendSync('seek'); });
@@ -4087,6 +4129,7 @@ window.__back = () => {
   const sheet = ['#sheet-ask', '#sheet-add', '#sheet-me', '#sheet-menu', '#sheet-bg', '#sheet-attach', '#sheet-quality', '#sheet-look', '#sheet-contact', '#sheet-msg', '#sheet-games', '#sheet-watch', '#sheet-music', '#sheet-capsule', '#sheet-cd'].find(s => !$(s).classList.contains('hidden'));
   if (!sheet) {
     if (!$('#edit-ov').classList.contains('hidden')) { edClose(null); return 1; }
+    if (!$('#watch-ov').classList.contains('hidden') && WFS) { exitWatchFs(); return 1; }
     if (!$('#watch-ov').classList.contains('hidden')) { minimizeWatch(); return 1; }
     if (!$('#touch-ov').classList.contains('hidden')) { touchClose(); return 1; }
     if (gameOpen) { closeGame(); return 1; }

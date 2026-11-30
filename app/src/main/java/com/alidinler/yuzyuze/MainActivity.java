@@ -92,6 +92,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        fsView = null; fsCallback = null;
         WebPlayer.close();
         host.detach(this);
         super.onDestroy();
@@ -99,6 +100,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (fsView != null) { hideCustomView(); return; } // tam ekran videodan çık
         host.ensure().evaluateJavascript("(window.__back ? window.__back() : 0)", new ValueCallback<String>() {
             @Override
             public void onReceiveValue(String value) {
@@ -108,6 +110,66 @@ public class MainActivity extends Activity {
     }
 
     public FrameLayout holder() { return holder; }
+
+    /* ---------- tam ekran video: yan çevir, tüm ekranı kapla ---------- */
+    private android.view.View fsView;
+    private android.webkit.WebChromeClient.CustomViewCallback fsCallback;
+    private boolean watchFs;
+
+    /** Sayfadaki oynatıcının kendi tam ekran tuşu: WebView'in verdiği görünümü en üste koy */
+    public void showCustomView(android.view.View v, android.webkit.WebChromeClient.CustomViewCallback cb) {
+        if (fsView != null) hideCustomView();
+        fsView = v;
+        fsCallback = cb;
+        try {
+            v.setBackgroundColor(0xFF000000);
+            holder.addView(v, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        } catch (Exception ignored) { }
+        applyFullscreen();
+        host.js("window.__fs && window.__fs(true)");
+    }
+
+    /** Tam ekrandan çık (geri tuşu ya da sayfanın kendisi) */
+    public void hideCustomView() {
+        if (fsView == null && fsCallback == null) return;
+        android.view.View v = fsView;
+        fsView = null;
+        if (v != null) { try { holder.removeView(v); } catch (Exception ignored) { } }
+        android.webkit.WebChromeClient.CustomViewCallback cb = fsCallback;
+        fsCallback = null;
+        if (cb != null) { try { cb.onCustomViewHidden(); } catch (Exception ignored) { } }
+        applyFullscreen();
+        host.js("window.__fs && window.__fs(false)");
+    }
+
+    /** Birlikte izle ekranındaki "tam ekran" düğmesi */
+    public void setWatchFullscreen(boolean on) {
+        watchFs = on;
+        applyFullscreen();
+    }
+
+    private void applyFullscreen() {
+        boolean on = watchFs || fsView != null;
+        try {
+            androidx.core.view.WindowInsetsControllerCompat c = androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+            if (on) {
+                c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            } else {
+                c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            }
+        } catch (Exception ignored) { }
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = on ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
+                getWindow().setAttributes(lp);
+            } catch (Exception ignored) { }
+        }
+        // Yatay (iki yöne de döner); çıkınca telefonun kendi döndürme ayarına bırak
+        setRequestedOrientation(on ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+        if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else applyKeepAwake();
+    }
 
     public void applyKeepAwake() {
         if (host != null && host.keepAwake) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -33,6 +33,18 @@ public class Bridge {
         return host.foreground;
     }
 
+    /** Birlikte izle: tam ekran + yan çevir (true) ya da normale dön (false) */
+    @JavascriptInterface
+    public void watchFullscreen(final boolean on) {
+        ui.post(new Runnable() { public void run() { MainActivity a = host.activity(); if (a != null) a.setWatchFullscreen(on); } });
+    }
+
+    /** Sayfanın kendi tam ekranından çık (izleme kapanırken) */
+    @JavascriptInterface
+    public void exitCustomFullscreen() {
+        ui.post(new Runnable() { public void run() { MainActivity a = host.activity(); if (a != null) a.hideCustomView(); } });
+    }
+
     /** Ekran açık mı? Kapalıyken kalp atışı gönderilmez (telefon uyusun); sunucu gerekirse dürter. */
     @JavascriptInterface
     public boolean screenOn() {

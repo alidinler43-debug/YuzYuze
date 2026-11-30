@@ -95,6 +95,21 @@ public final class WebPlayer {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             try { WebViewCompat.addDocumentStartJavaScript(wv, SCRIPT, any); docStart = true; } catch (Exception ignored) { }
         }
+        final java.lang.ref.WeakReference<MainActivity> ar = new java.lang.ref.WeakReference<>(a);
+        wv.setWebChromeClient(new android.webkit.WebChromeClient() {
+            @Override
+            public void onShowCustomView(View view, CustomViewCallback callback) {
+                MainActivity m = ar.get();
+                if (m == null) { try { callback.onCustomViewHidden(); } catch (Exception ignored) { } return; }
+                m.showCustomView(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                MainActivity m = ar.get();
+                if (m != null) m.hideCustomView();
+            }
+        });
         wv.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {

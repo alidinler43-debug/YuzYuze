@@ -112,6 +112,19 @@ public final class WebHost {
 
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onShowCustomView(android.view.View view, CustomViewCallback callback) {
+                MainActivity a = act.get();
+                if (a == null) { try { callback.onCustomViewHidden(); } catch (Exception ignored) { } return; }
+                a.showCustomView(view, callback);
+            }
+
+            @Override
+            public void onHideCustomView() {
+                MainActivity a = act.get();
+                if (a != null) a.hideCustomView();
+            }
+
+            @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 boolean cam = ContextCompat.checkSelfPermission(app, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
                 boolean mic = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
