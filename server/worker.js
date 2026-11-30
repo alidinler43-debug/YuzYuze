@@ -1,15 +1,24 @@
-// Yüz Yüze sinyal + mesaj kutusu sunucusu — Cloudflare Workers + Durable Object (ücretsiz plan)
+// Connect (eski adı Yüz Yüze) sinyal + mesaj kutusu sunucusu — Cloudflare Workers + Durable Object (ücretsiz plan)
 // Tek bir "Hub" nesnesi tüm bağlantıları tutar; mesajlar hedef çevrimdışıysa SQLite'ta 30 gün bekler.
 // İstemci protokolü (JSON):
 //   → {type:"HEARTBEAT"}                        ← {type:"PONG"}
 //   → {type:"SEND", dst, payload, store?:true}  ← {type:"RELAY", src, payload, qid?}
 //   → {type:"QACK", qid}                        ← {type:"EXPIRE", id}   (hedef bağlı değil, saklanmadı)
 //   ← {type:"OPEN", id, t}
+//   ← {type:"KA"}  → {type:"KAR"}              (uyuyan telefonu dakikada bir dürtme / "buradayım" cevabı)
+//   ← {type:"ASLEEP", id}                       (hedef bağlı ama telefon uykuda: sinyal yine de gönderildi, uyanması bekleniyor)
+//
+// Uyku modu: telefon ekranı kapanınca uygulama kalp atışı gönderemez (Android Doze). Eskiden 45 sn sonra
+// soket "ölü" sayılıp kapatılıyordu; artık soket açık tutulur, sunucu dakikada bir KA gönderip telefonu
+// uyandırır. Mesajlar ve aramalar uyuyan telefona da gider; 5 dk hiç cevap gelmezse soket gerçekten ölü sayılır.
 
 const MAX_PAYLOAD = 96 * 1024;
 const INBOX_TTL_MS = 30 * 24 * 3600 * 1000;
 const INBOX_LIMIT = 300;
-const STALE_MS = 45 * 1000; // bu süre kalp atışı gelmeyen soket ölü sayılır (istemci 15 sn'de bir atar; 3 kayıp = ölü)
+const STALE_MS = 45 * 1000;     // bu süre kalp atışı yoksa "çevrimiçi" sayılmaz (telefon uykuda olabilir)
+const KA_EVERY_MS = 60 * 1000;  // uyuyan soketlere dürtme aralığı
+const KA_AFTER_MS = 50 * 1000;  // bu kadar sessiz kalan sokete KA gider
+const DEAD_MS = 5 * 60 * 1000;  // bu süre hiç ses yoksa (kalp atışı da KAR da) soket gerçekten ölü
 const isId = (s) => typeof s === "string" && /^\d{7,15}$/.test(s);
 
 export class Hub {
@@ -27,17 +36,43 @@ export class Hub {
     try { state.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"HEARTBEAT"}', '{"type":"PONG"}')); } catch (_e) { /* eski runtime */ }
   }
 
-  /** Soket canlı mı? Son kalp atışı (otomatik cevap), son mesaj ya da bağlanma zamanı STALE_MS içinde olmalı. */
-  alive(ws) {
+  att(ws) { try { return ws.deserializeAttachment() || {}; } catch (_e) { return {}; } }
+  /** Son "etkin" an: kalp atışı (otomatik cevap), son mesaj ya da bağlanma */
+  activeAt(ws) {
     let t = this.last.get(ws) || 0;
     try { const a = this.state.getWebSocketAutoResponseTimestamp(ws); if (a) t = Math.max(t, a.getTime()); } catch (_e) { /* eski runtime */ }
-    if (!t) { try { t = (ws.deserializeAttachment() || {}).at || 0; } catch (_e) { /* ignore */ } }
-    return Date.now() - t < STALE_MS;
+    return Math.max(t, this.att(ws).at || 0);
   }
-  liveSockets(id) {
+  /** Son duyulma: etkin an ya da uykudaki telefonun KA'ya verdiği KAR cevabı */
+  seenAt(ws) { return Math.max(this.activeAt(ws), this.att(ws).ka || 0); }
+  /** Çevrimiçi mi (uygulama uyanık ve kalp atıyor)? */
+  alive(ws) { return Date.now() - this.activeAt(ws) < STALE_MS; }
+  /** Ulaşılabilir mi (uykuda olsa da soket yaşıyor)? */
+  reachable(ws) { return Date.now() - this.seenAt(ws) < DEAD_MS; }
+  liveSockets(id) { return this.state.getWebSockets(id).filter((ws) => this.alive(ws)); }
+  /** Ulaşılabilir soketler; gerçekten ölmüş olanlar burada kapatılır */
+  openSockets(id) {
     const out = [];
-    for (const ws of this.state.getWebSockets(id)) { if (this.alive(ws)) out.push(ws); else { try { ws.close(4002, "stale"); } catch (_e) { /* ignore */ } this.forget(ws, id); } }
+    for (const ws of this.state.getWebSockets(id)) { if (this.reachable(ws)) out.push(ws); else { try { ws.close(4002, "dead"); } catch (_e) { /* ignore */ } this.forget(ws, id); } }
     return out;
+  }
+  async armAlarm(force) {
+    try { const cur = await this.state.storage.getAlarm(); if (force || cur == null) await this.state.storage.setAlarm(Date.now() + KA_EVERY_MS); } catch (_e) { /* ignore */ }
+  }
+  /** Dakikada bir: uyuyan telefonları dürt, ölüleri kapat, uykuya geçenleri "çevrimdışı" bildir */
+  async alarm() {
+    const now = Date.now(); let any = false;
+    for (const ws of this.state.getWebSockets()) {
+      const a = this.att(ws); if (!a.id) continue;
+      if (!this.reachable(ws)) { try { ws.close(4002, "dead"); } catch (_e) { /* ignore */ } this.forget(ws, a.id); continue; }
+      any = true;
+      if (a.pon && !this.alive(ws)) {
+        a.pon = false; try { ws.serializeAttachment(a); } catch (_e) { /* ignore */ }
+        if (!this.state.getWebSockets(a.id).some((w) => w !== ws && this.alive(w))) this.notifyPresence(a.id, false);
+      }
+      if (now - this.seenAt(ws) > KA_AFTER_MS) { try { ws.send('{"type":"KA"}'); } catch (_e) { /* ignore */ } }
+    }
+    if (any) await this.armAlarm(true);
   }
   /** Soket gitti: kayıtları sil, numarası tamamen çevrimdışı kaldıysa ilgilenenlere haber ver */
   forget(ws, id) {
@@ -59,7 +94,7 @@ export class Hub {
     const url = new URL(req.url);
     if (url.pathname === "/durum") {
       let bekleyen = 0, anahtar = 0; try { bekleyen = this.sql.exec("SELECT COUNT(*) AS n FROM inbox").one().n; anahtar = this.sql.exec("SELECT COUNT(*) AS n FROM keys").one().n; } catch (_e) { /* ignore */ }
-      return json({ ok: true, bagli: this.state.getWebSockets().length, bekleyen, anahtar, dosya: true, e2e: true, t: Date.now() });
+      return json({ ok: true, bagli: this.state.getWebSockets().length, bekleyen, anahtar, dosya: true, e2e: true, uyku: true, t: Date.now() });
     }
     if (url.pathname.startsWith("/key/")) return this.keyRoute(req, url.pathname.slice(5));
     if (req.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("websocket gerekli", { status: 426 });
@@ -73,12 +108,13 @@ export class Hub {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server, [id]);
-    server.serializeAttachment({ id, token, at: Date.now() });
+    server.serializeAttachment({ id, token, at: Date.now(), pon: true });
     try { server.send(JSON.stringify({ type: "OPEN", id, t: Date.now() })); } catch (_e) { /* ignore */ }
     this.last.set(server, Date.now());
     this.notifyPresence(id, true);
     this.flushInbox(id, server);
     this.sweepExpired();
+    await this.armAlarm(false);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -111,12 +147,30 @@ export class Hub {
     try { this.sql.exec("DELETE FROM inbox WHERE t < ?", Date.now() - INBOX_TTL_MS); } catch (_e) { /* ignore */ }
   }
 
-  deliverLive(src, dst, payload) {
+  /** "live": uyanık sokete gitti · "asleep": uyuyan telefona gönderildi · "stored": kutuya kondu · "none": ulaşılamadı */
+  deliver(src, dst, payload, store) {
+    const socks = this.openSockets(dst);
+    const awake = socks.filter((w) => this.alive(w));
     let ok = false;
-    for (const ws of this.liveSockets(dst)) {
-      try { ws.send(JSON.stringify({ type: "RELAY", src, payload })); ok = true; } catch (_e) { /* ignore */ }
+    for (const ws of awake) { try { ws.send(JSON.stringify({ type: "RELAY", src, payload })); ok = true; } catch (_e) { /* ignore */ } }
+    if (ok) return "live";
+    const sleeping = socks.filter((w) => !this.alive(w));
+    if (store) {
+      let text; try { text = JSON.stringify(payload); } catch (_e) { return "none"; }
+      if (text.length > MAX_PAYLOAD) return "none";
+      const qid = this.qid(), t = Date.now();
+      try {
+        this.sql.exec("INSERT INTO inbox (qid, dst, src, payload, t) VALUES (?, ?, ?, ?, ?)", qid, dst, src, text, t);
+        // Kişi başına kutu sınırı: en eskileri sil
+        this.sql.exec("DELETE FROM inbox WHERE dst = ? AND qid NOT IN (SELECT qid FROM inbox WHERE dst = ? ORDER BY qid DESC LIMIT ?)", dst, dst, INBOX_LIMIT);
+      } catch (_e) { /* ignore */ }
+      // Uyuyan telefona hemen it: QACK gelince kutudan silinir, gelmezse bağlanınca yeniden gider
+      let pushed = false;
+      for (const ws of sleeping) { try { ws.send(JSON.stringify({ type: "RELAY", src, payload, qid, t })); pushed = true; } catch (_e) { /* ignore */ } }
+      return pushed ? "asleep" : "stored";
     }
-    return ok;
+    for (const ws of sleeping) { try { ws.send(JSON.stringify({ type: "RELAY", src, payload })); ok = true; } catch (_e) { /* ignore */ } }
+    return ok ? "asleep" : "none";
   }
 
   webSocketMessage(ws, data) {
@@ -125,30 +179,25 @@ export class Hub {
     if (!me || !isId(me.id)) return;
     let m; try { m = JSON.parse(data); } catch (_e) { return; }
     if (!m || typeof m !== "object") return;
+    if (m.type === "KAR") { me.ka = Date.now(); try { ws.serializeAttachment(me); } catch (_e) { /* ignore */ } return; } // uykudaki telefon: ulaşılabilir ama çevrimiçi sayılmaz
     this.last.set(ws, Date.now());
     switch (m.type) {
       case "HEARTBEAT": { try { ws.send('{"type":"PONG"}'); } catch (_e) { /* ignore */ } return; }
       case "PRESENCE": { // "şu numaralardan hangileri şu an bağlı?"
         const ids = Array.isArray(m.ids) ? m.ids.filter(isId).slice(0, 200) : [];
         this.watch.set(ws, ids);
-        const on = ids.filter((id) => id !== me.id && this.liveSockets(id).length > 0);
-        try { ws.send(JSON.stringify({ type: "PRESENCE", on, t: Date.now() })); } catch (_e) { /* ignore */ }
+        // Bu telefon uykudan döndüyse ilgilenenlere "çevrimiçi" de
+        if (!me.pon) { me.pon = true; try { ws.serializeAttachment(me); } catch (_e) { /* ignore */ } this.notifyPresence(me.id, true); }
+        const on = [], bg = [];
+        for (const id of ids) { if (id === me.id) continue; const s = this.openSockets(id); if (s.some((w) => this.alive(w))) on.push(id); else if (s.length) bg.push(id); }
+        try { ws.send(JSON.stringify({ type: "PRESENCE", on, bg, t: Date.now() })); } catch (_e) { /* ignore */ }
         return;
       }
       case "SEND": {
         if (!isId(m.dst) || m.dst === me.id || m.payload === undefined) return;
-        if (this.deliverLive(me.id, m.dst, m.payload)) return;
-        if (m.store === true) {
-          let text; try { text = JSON.stringify(m.payload); } catch (_e) { return; }
-          if (text.length > MAX_PAYLOAD) return;
-          try {
-            this.sql.exec("INSERT INTO inbox (qid, dst, src, payload, t) VALUES (?, ?, ?, ?, ?)", this.qid(), m.dst, me.id, text, Date.now());
-            // Kişi başına kutu sınırı: en eskileri sil
-            this.sql.exec("DELETE FROM inbox WHERE dst = ? AND qid NOT IN (SELECT qid FROM inbox WHERE dst = ? ORDER BY qid DESC LIMIT ?)", m.dst, m.dst, INBOX_LIMIT);
-          } catch (_e) { /* ignore */ }
-          return;
-        }
-        try { ws.send(JSON.stringify({ type: "EXPIRE", id: m.dst })); } catch (_e) { /* ignore */ }
+        const r = this.deliver(me.id, m.dst, m.payload, m.store === true);
+        if (r === "asleep" && m.store !== true) { try { ws.send(JSON.stringify({ type: "ASLEEP", id: m.dst })); } catch (_e) { /* ignore */ } }
+        else if (r === "none") { try { ws.send(JSON.stringify({ type: "EXPIRE", id: m.dst })); } catch (_e) { /* ignore */ } }
         return;
       }
       case "QACK": {

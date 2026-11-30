@@ -28,24 +28,34 @@ public class KeepAliveService extends Service {
     private final Runnable beat = new Runnable() {
         @Override
         public void run() {
-            // Ekran kapalıyken işlemci uyusa bile nabız atsın: 8 sn'lik kısa uyanıklık kilidi
-            try {
-                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-                if (pm != null) { android.os.PowerManager.WakeLock wl = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "yuzyuze:beat"); wl.setReferenceCounted(false); wl.acquire(8000); }
-            } catch (Exception ignored) { }
-            try { WebHost.get(KeepAliveService.this).js("window.__beat && window.__beat()"); } catch (Exception ignored) { }
+            // Ekran kapalıyken nabız atmayız: telefon derin uykuya geçebilsin. Bağlantı açık kalır,
+            // sunucu dakikada bir dürter (KA) ve gelen mesaj/arama telefonu zaten uyandırır.
+            boolean screen = true;
+            try { android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE); screen = pm == null || pm.isInteractive(); } catch (Exception ignored) { }
+            if (screen) {
+                try { WebHost.get(KeepAliveService.this).js("window.__beat && window.__beat()"); } catch (Exception ignored) { }
+            }
             beatHandler.postDelayed(this, 15000);
         }
     };
 
-    /** Servis öldürülürse 15 dk içinde yeniden başlatan bekçi alarmı. */
+    /** Ekran açılınca / kilit açılınca hemen bağlantıyı tazele (çevrimiçi görünmek ve kaçanı almak için) */
+    private final android.content.BroadcastReceiver screenRx = new android.content.BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            try { WebHost.get(c).js("window.__beat && window.__beat()"); } catch (Exception ignored) { }
+        }
+    };
+    private boolean screenRxOn = false;
+
+    /** Servis öldürülürse 10 dk içinde yeniden başlatan bekçi alarmı (Doze'da en sık 9 dk'da bir çalışabilir). */
     public static void scheduleWatchdog(Context c) {
         try {
             android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
             Intent i = new Intent(c, WatchdogReceiver.class);
             android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 7, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
-            long at = System.currentTimeMillis() + 15 * 60 * 1000L;
+            long at = System.currentTimeMillis() + 10 * 60 * 1000L;
             boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
             if (exact) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
             else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
@@ -73,12 +83,20 @@ public class KeepAliveService extends Service {
         beatHandler.removeCallbacks(beat);
         beatHandler.postDelayed(beat, 15000);
         scheduleWatchdog(this);
+        try {
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction(Intent.ACTION_SCREEN_ON);
+            f.addAction(Intent.ACTION_USER_PRESENT);
+            registerReceiver(screenRx, f);
+            screenRxOn = true;
+        } catch (Exception ignored) { }
     }
 
     @Override
     public void onDestroy() {
         scheduleWatchdog(this); // öldürülsek bile geri geleceğiz
         beatHandler.removeCallbacks(beat);
+        if (screenRxOn) { try { unregisterReceiver(screenRx); } catch (Exception ignored) { } screenRxOn = false; }
         super.onDestroy();
     }
 

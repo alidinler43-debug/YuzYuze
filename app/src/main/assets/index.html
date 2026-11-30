@@ -38,6 +38,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .topbar h1{font-size:22px;font-weight:800;margin:0;letter-spacing:-.01em;flex:1}
 .iconbtn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--text);background:transparent}
 .iconbtn:active{background:var(--panel)}
+#btn-me.hasph{padding:0;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
+#btn-me.hasph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .iconbtn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 #netbar{position:fixed;left:0;right:0;top:0;z-index:50;padding:calc(var(--sat) + 6px) 14px 6px;background:#3a2b08;color:var(--accent);font-size:13px;font-weight:700;text-align:center}
@@ -454,6 +456,9 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 #toast{position:fixed;left:50%;bottom:calc(var(--sab) + 100px);transform:translateX(-50%) translateY(20px);background:#EEF2F8;color:#0E1420;padding:10px 16px;border-radius:999px;font-weight:700;font-size:14px;opacity:0;transition:.25s;z-index:100;pointer-events:none;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.bgwarn{margin:8px 14px 2px;display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:#3a2b08;color:#F4B942;font-size:13.5px;font-weight:700;text-align:left;line-height:1.35;flex:none}
+.bgwarn .t{flex:1}
+.hx .bgwarn{background:#FFF1CC;color:#7A4B00;margin:8px 18px 2px}
 /* ---------- Ana sayfa görünümleri: Buz mavisi, Erik, Çevrimiçi şerit, Yüzen ada ---------- */
 :root[data-home="buz"]{color-scheme:light;--bg:#F5F8FC;--bg2:#FFFFFF;--panel:#E6EEF8;--line:#D3DFEE;--text:#0F2740;--muted:#4F6A8C;--accent:#1D4ED8;--accent-ink:#FFFFFF;--mine:#D6E6FB;--theirs:#FFFFFF;--blue:#1D4ED8;--green:#16A34A;
   --hn-bg:#DCE9F9;--hn-fg:#0F2740;--hn-mut:#4F6A8C;--hn-card:#C7DBF4;--hn-cell:#B0CBEC;--hn-handle:#9DBDE3;--hn-acc:#1D4ED8;--hn-m1:#BFDBFE;--hn-m2:#60A5FA;--hn-mink:#0F2740;--hn-chip:#1D4ED8;--hn-sh:rgba(15,39,64,.12);--hn-tf:'DM Serif Display',Georgia,serif;--hn-bf:'DM Sans',system-ui,sans-serif}
@@ -611,6 +616,7 @@ html.hx,html.hx body{font-family:var(--hn-bf)}
     <button id="btn-me" class="iconbtn" aria-label="Profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
   </header>
   <div id="home-search" class="searchbar hidden"><input id="hs-input" placeholder="Kişi veya mesaj ara" autocomplete="off"><button id="hs-close" class="iconbtn" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+  <button id="bg-warn" class="bgwarn hidden"><span>⚠️</span><span class="t">Ekran kapalıyken arama ve mesaj gelmeyebilir. Pil kısıtlamasını kaldırmak için dokun.</span></button>
   <div id="home-chips" aria-label="Sohbet filtresi"></div>
   <div id="home-strip"></div>
   <div class="codecard">
@@ -703,7 +709,7 @@ html.hx,html.hx body{font-family:var(--hn-bf)}
 <div id="sheet-bg" class="scrim hidden">
   <div class="sheet">
     <h3>Uygulama kapalıyken arama ve mesaj</h3>
-    <p class="hint">Connect arka planda küçük bir bildirimle bağlı kalır. Telefonun onu kapatmaması için şu üç ayar gerekir:</p>
+    <p class="hint">Connect, WhatsApp gibi ekran kapalıyken de arama ve mesaj alabilmek için arka planda sessizce bağlı kalır. Telefonun onu uyutmaması için şu ayarlar gerekir (en önemlisi ilk satır):</p>
     <div id="bg-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
     <button id="bg-oem" class="ghost" style="width:100%;margin-bottom:10px">Üretici ayarı: otomatik başlatma / arka plan izni</button>
     <p class="hint" id="bg-oem-hint"></p>
@@ -977,6 +983,7 @@ const avColor = code => AV_COLORS[[...code].reduce((a, c) => a + c.charCodeAt(0)
 const initials = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
 const S = {
+  asleep: {}, // numara → karşı telefonun uykuda olduğu son an
   me: load('yy_me', null),
   contacts: load('yy_contacts', []),
   chats: load('yy_chats', {}),
@@ -1163,7 +1170,7 @@ function shrinkPhoto(file) {
   });
 }
 function helloMsg() { const h = { type: 'hello', name: S.me.name, kb: S.me.kb }; if (S.me.photo) { h.photo = S.me.photo; h.ph = strHash(S.me.photo); } return h; }
-function renderMeAvatar() { const el = $('#me-avatar'); el.style.background = avColor(S.me.code); el.textContent = initials(S.me.name); const old = el.querySelector('img'); if (old) old.remove(); if (S.me.photo) { const im = document.createElement('img'); im.src = S.me.photo; el.appendChild(im); } $('#me-photo-del').classList.toggle('hidden', !S.me.photo); }
+function renderMeAvatar() { paintMeBtn(); const el = $('#me-avatar'); el.style.background = avColor(S.me.code); el.textContent = initials(S.me.name); const old = el.querySelector('img'); if (old) old.remove(); if (S.me.photo) { const im = document.createElement('img'); im.src = S.me.photo; el.appendChild(im); } $('#me-photo-del').classList.toggle('hidden', !S.me.photo); }
 $('#me-photo-btn').addEventListener('click', () => $('#me-photo-file').click());
 $('#me-photo-file').addEventListener('change', async e => {
   const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
@@ -1208,7 +1215,14 @@ function setStatus(code, ids, status) {
   if (changed) { saveChats(); if (S.activeChat === code) renderChat(); }
 }
 
-function renderMe() { $('#my-code').textContent = fmtCode(S.me.code); }
+function renderMe() { $('#my-code').textContent = fmtCode(S.me.code); paintMeBtn(); }
+/* Sağ üstteki profil düğmesi: profil fotoğrafı varsa o görünür */
+function paintMeBtn() {
+  const b = $('#btn-me'); if (!b || !S.me) return; const ph = S.me.photo || '';
+  if (b.dataset.ph === String(ph.length) + ph.slice(-24)) return; b.dataset.ph = String(ph.length) + ph.slice(-24);
+  b.classList.toggle('hasph', !!ph);
+  b.innerHTML = ph ? `<img src="${ph}" alt="">` : '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
+}
 let ICE_DYN = null, iceAt = 0;
 function iceServers() { return ICE_DYN && ICE_DYN.length ? [ICE[0], ICE[1], ...ICE_DYN] : ICE; }
 async function refreshIce(force) {
@@ -2766,8 +2780,8 @@ $('#me-save').addEventListener('click', () => {
   else Object.keys(S.links).forEach(c => linkSend(c, helloMsg()));
 });
 const OEM_HINT = {
-  vivo: 'Vivo: iManager → Uygulama yöneticisi → Otomatik başlatma → Connect AÇIK; Ayarlar → Pil → Arka planda yüksek güç tüketimi → Connect izinli.',
-  huawei: 'Huawei: Ayarlar → Pil → Uygulama başlatma → Connect → "Otomatik yönet" KAPALI, üç seçenek (otomatik başlatma, ikincil başlatma, arka planda çalışma) AÇIK.',
+  vivo: 'Vivo: 1) Ayarlar → Pil → "Arka plan güç tüketimi yönetimi" (bazı sürümlerde "Yüksek arka plan güç tüketimi") → Connect: izin ver / kısıtlama yok. 2) Ayarlar → Uygulamalar → Otomatik başlatma → Connect AÇIK (eski sürümlerde iManager → Uygulama yöneticisi → Otomatik başlatma). 3) Son uygulamalar ekranında Connect kartını aşağı çekip kilit simgesine dokun.',
+  huawei: 'Huawei: 1) Ayarlar → Pil → Uygulama başlatma → Connect anahtarına dokun (artık "El ile yönet" olur); açılan pencerede Otomatik başlatma, İkincil başlatma ve Arka planda çalıştır üçü de AÇIK → Tamam. 2) Son uygulamalar ekranında Connect kartını aşağı çekip kilitle.',
   honor: 'Honor: Ayarlar → Pil → Uygulama başlatma → Connect → elle yönet, üç seçenek açık.',
   xiaomi: 'Xiaomi: Güvenlik → Otomatik başlatma → Connect açık; Pil tasarrufu → Kısıtlama yok.',
   samsung: 'Samsung: Ayarlar → Pil → Arka plan kullanım sınırları → Connect "Hiç uyutulmayan uygulamalar" listesine ekle.',
@@ -2792,7 +2806,9 @@ $('#me-bg').addEventListener('click', () => { $('#sheet-me').classList.add('hidd
 $('#bg-oem').addEventListener('click', () => { try { Android.openBackgroundSettings(); } catch (e) {} });
 $('#bg-close').addEventListener('click', () => $('#sheet-bg').classList.add('hidden'));
 $('#sheet-bg').addEventListener('click', e => { if (e.target === $('#sheet-bg')) $('#sheet-bg').classList.add('hidden'); });
-window.__fgBg = () => { if (!$('#sheet-bg').classList.contains('hidden')) bgChecklist(); };
+window.__fgBg = () => { if (!$('#sheet-bg').classList.contains('hidden')) bgChecklist(); checkBgWarn(); };
+function checkBgWarn() { if (!NATIVE || typeof Android.bgStatus !== 'function') return; let st = {}; try { st = JSON.parse(Android.bgStatus()); } catch (e) { return; } $('#bg-warn').classList.toggle('hidden', !!st.battery && st.notif !== false); }
+$('#bg-warn').addEventListener('click', () => bgChecklist());
 $('#me-nettest').addEventListener('click', async () => {
   $('#sheet-me').classList.add('hidden'); toast('Bağlantı test ediliyor… (7 sn)', 3000);
   const r = await iceTest();
@@ -2920,12 +2936,17 @@ const DEFAULT_SERVER = 'https://yuzyuze.alidinler43.workers.dev';
 function serverBase() { let u = (S.me && S.me.server) || DEFAULT_SERVER; u = String(u).trim().replace(/\/+$/, ''); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; return u; }
 function serverHost() { try { return new URL(serverBase()).host; } catch (e) { return serverBase(); } }
 /* Connect sunucusu (server/worker.js, Cloudflare Workers): sinyal + çevrimdışı mesaj kutusu */
+/* Uyku modu: telefon uykudayken gelen veriyi işlerken kısa süre uyanık kal; karşı taraf uykudaysa aramada daha uzun bekle */
+function wakeFor(ms) { if (!NATIVE || isForeground()) return; try { if (typeof Android.wake === 'function') Android.wake(ms); } catch (e) {} }
+function onAsleep(code) { S.asleep[code] = Date.now(); if (S.call && S.call.code === code && S.call.state === 'linking') setCallStatus('Aranıyor… (' + displayName(code) + ' telefonu uyandırılıyor)'); }
 function makeServerTransport() {
-  let ws = null, hb = null, closed = false, replaced = false, retry = null, backoff = 800, connectingSince = 0, fails = 0, hbSentAt = 0, lastPong = 0, lastPresence = 0;
+  let ws = null, hb = null, closed = false, replaced = false, retry = null, backoff = 800, connectingSince = 0, fails = 0, hbSentAt = 0, lastPong = 0, lastPresence = 0, lastRx = 0;
   const token = uid() + uid();
+  const screenOff = () => { if (!NATIVE || typeof Android.screenOn !== 'function') return false; try { return !Android.screenOn() && !isForeground(); } catch (e) { return false; } };
   // Kalp atışı + cevap takibi: 20 sn içinde PONG gelmezse bağlantı ölü sayılır (yarı açık soketler)
   function beat(sock) {
     if (!sock || sock.readyState !== 1) return false;
+    if (screenOff()) { hbSentAt = 0; return true; } // ekran kapalı: nabız yok, telefon uyusun (sunucu KA ile dürter)
     if (hbSentAt && lastPong < hbSentAt && Date.now() - hbSentAt > 20000) {
       if (ws === sock) { ws = null; Tr.ready = false; clearInterval(hb); transportDown('Bağlantı koptu, yeniden bağlanıyor…'); clearTimeout(retry); backoff = 800; hbSentAt = 0; connect(); }
       try { sock.close(); } catch (e) {}
@@ -2951,6 +2972,16 @@ function makeServerTransport() {
       if (ws && ws.readyState === 1) { beat(ws); return; }
       if (ws && ws.readyState === 0) { if (Date.now() - connectingSince < 20000) return; try { ws.close(); } catch (e) {} ws = null; }
       clearTimeout(retry); backoff = 800; connect();
+    },
+    /* Bekçi (10 dk'da bir, ekran kapalıyken de): bağlantı ölmüşse yeniden kur, yaşıyorsa sessizce "buradayım" de */
+    wake() {
+      if (closed || replaced) return;
+      if (ws && ws.readyState === 1) {
+        if (lastRx && Date.now() - lastRx > 180000) { const s0 = ws; ws = null; clearInterval(hb); Tr.ready = false; try { s0.close(); } catch (e) {} clearTimeout(retry); backoff = 800; connect(); return; } // 3 dk'dır sunucudan ses yok: kopmuş
+        try { ws.send('{"type":"KAR"}'); } catch (e) {} return;
+      }
+      if (ws && ws.readyState === 0 && Date.now() - connectingSince < 20000) return;
+      clearTimeout(retry); backoff = 800; connect();
     }
   };
   function connect() {
@@ -2959,14 +2990,18 @@ function makeServerTransport() {
     let sock; try { sock = new WebSocket(`${base}/ws?id=${encodeURIComponent(S.me.code)}&token=${token}`); } catch (e) { schedule(); return; }
     ws = sock; connectingSince = Date.now();
     sock.onmessage = e => {
+      lastRx = Date.now();
       let m; try { m = JSON.parse(e.data); } catch (x) { return; }
       if (!m || typeof m !== 'object') return;
       switch (m.type) {
         case 'OPEN': Tr.ready = true; Tr.everReady = true; fails = 0; backoff = 800; hbSentAt = 0; lastPong = Date.now(); lastPresence = 0; clearInterval(hb); hb = setInterval(() => beat(sock), 15000); transportUp(); setTimeout(() => beat(sock), 1200); break;
         case 'PONG': lastPong = Date.now(); break;
-        case 'PRESENCE': if (m.add || m.off) onPresenceDelta(m.on || [], m.off || []); else if (Array.isArray(m.on)) onPresence(m.on); break;
+        case 'KA': wakeFor(4000); try { sock.send('{"type":"KAR"}'); } catch (x) {} break; // sunucu uyuyan telefonu dürttü: "buradayım"
+        case 'ASLEEP': if (isCode(m.id)) onAsleep(m.id); break;
+        case 'PRESENCE': if (Array.isArray(m.bg)) { const t = Date.now(); m.bg.forEach(c => { if (isCode(c)) S.asleep[c] = t; }); } if (m.add || m.off) onPresenceDelta(m.on || [], m.off || []); else if (Array.isArray(m.on)) onPresence(m.on); break;
         case 'RELAY':
           if (!isCode(m.src) || !m.payload || typeof m.payload !== 'object') break;
+          wakeFor(15000); // ekran kapalıyken gelen mesaj/arama işlenene kadar işlemci uyumasın
           if (m.qid) { onInbox(m.src, m.payload, m.t); try { sock.send(JSON.stringify({ type: 'QACK', qid: m.qid })); } catch (x) {} }
           else onSignal(m.src, m.payload);
           break;
@@ -3322,6 +3357,7 @@ function sessionSweep(force) {
 setInterval(() => sessionSweep(false), 30000);
 /* Android kabuğu 15 sn'de bir çağırır (arka planda JS zamanlayıcıları kısılsa da çalışır) */
 window.__beat = () => { try { if (T && T.beat) T.beat(); } catch (e) {} try { sessionSweep(false); } catch (e) {} };
+window.__wake = () => { try { if (T && T.wake) T.wake(); else if (T && T.beat) T.beat(); } catch (e) {} };
 
 function startAuth(link) {
   if (link.authStarted || link.open) return;
@@ -3590,9 +3626,10 @@ async function startCall(code, kind) {
   const id = uid();
   S.call = { id, code, kind, outgoing: true, state: 'linking', connected: false, stream, pc: null, pendingIce: [], startedAt: 0, facing: 'user', muted: false, camOff: false };
   showCallUI(); setCallStatus('Bağlanıyor…');
-  const ok = await ensureLink(code, 9000);
+  let ok = await ensureLink(code, 9000);
   if (!S.call || S.call.id !== id) return;
-  if (!ok) { storeSend(code, { type: 'missed', kind, t: Date.now() }); return endCall(displayName(code) + ' şu an çevrimdışı'); }
+  if (!ok && S.asleep[code] && Date.now() - S.asleep[code] < 120000) { setCallStatus('Aranıyor… (' + displayName(code) + ' telefonu uyandırılıyor)'); ok = await ensureLink(code, 20000); if (!S.call || S.call.id !== id) return; }
+  if (!ok) { storeSend(code, { type: 'missed', kind, t: Date.now() }); return endCall(displayName(code) + (S.asleep[code] && Date.now() - S.asleep[code] < 120000 ? ' telefonu uyandırılamadı; cevapsız arama bırakıldı' : ' şu an çevrimdışı')); }
   S.call.state = 'ringing'; setCallStatus('Aranıyor…'); startRingback();
   linkSend(code, { type: 'call-ring', id, kind, name: S.me.name });
   S.call.ringTimer = setTimeout(() => { if (S.call && S.call.id === id && S.call.state === 'ringing') { linkSend(code, { type: 'call-cancel', id }); endCall('Cevap yok'); } }, 45000);
@@ -3969,7 +4006,12 @@ function boot() {
   if (S.contacts.some(c => !isCode(c.code))) { S.contacts = S.contacts.filter(c => isCode(c.code)); saveContacts(); }
   renderMe(); ensureBotContact(); renderHome(); show('#screen-home');
   if (NATIVE) setTimeout(() => nativeSyncContacts(true), 1200);
-  if (NATIVE && typeof Android.bgStatus === 'function' && !load('yy_bg_shown', false)) setTimeout(() => { save('yy_bg_shown', true); bgChecklist(); }, 6000);
+  if (NATIVE && typeof Android.bgStatus === 'function') setTimeout(() => {
+    checkBgWarn();
+    // Bir kez (ve bu güncellemeden sonra bir kez daha) ayar listesini göster: pil muafiyeti yoksa uyurken arama gelmez
+    let st = {}; try { st = JSON.parse(Android.bgStatus()); } catch (e) {}
+    if (!load('yy_bg_shown', false) || (!st.battery && !load('yy_bg_shown2', false))) { save('yy_bg_shown', true); save('yy_bg_shown2', true); bgChecklist(); }
+  }, 6000);
   if (!window.RTCPeerConnection) { setNet(false, 'Bu tarayıcı görüntülü görüşmeyi desteklemiyor. Chrome veya Safari kullan.'); return; }
   startTransport();
 }

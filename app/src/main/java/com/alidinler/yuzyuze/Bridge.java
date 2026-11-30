@@ -33,6 +33,30 @@ public class Bridge {
         return host.foreground;
     }
 
+    /** Ekran açık mı? Kapalıyken kalp atışı gönderilmez (telefon uyusun); sunucu gerekirse dürter. */
+    @JavascriptInterface
+    public boolean screenOn() {
+        try { android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE); return pm == null || pm.isInteractive(); } catch (Exception e) { return true; }
+    }
+
+    private static android.os.PowerManager.WakeLock rxLock;
+    /** Uykudayken gelen mesaj/arama işlenene kadar işlemciyi kısa süre (en çok 30 sn) uyanık tut. */
+    @JavascriptInterface
+    public void wake(int ms) {
+        try {
+            int t = Math.max(1000, Math.min(30000, ms));
+            synchronized (Bridge.class) {
+                if (rxLock == null) {
+                    android.os.PowerManager pm = (android.os.PowerManager) app.getSystemService(Context.POWER_SERVICE);
+                    if (pm == null) return;
+                    rxLock = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "connect:rx");
+                    rxLock.setReferenceCounted(false);
+                }
+                rxLock.acquire(t);
+            }
+        } catch (Exception ignored) { }
+    }
+
     @JavascriptInterface
     public void notify(final String title, final String body, final String code) {
         ui.post(new Runnable() { public void run() { Notifier.message(app, title, body, code, null); } });
