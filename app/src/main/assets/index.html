@@ -196,6 +196,23 @@ body.shake .screen,body.shake #game-ov,body.shake #watch-ov{animation:shake .7s 
 #w-ctl .micbtn svg{fill:currentColor;stroke:none}
 #w-seek{flex:1;accent-color:var(--accent);height:28px}
 #w-time{font-size:12px;font-variant-numeric:tabular-nums;color:#cbd5e1;font-weight:700;white-space:nowrap}
+#w-call{display:flex;align-items:center;gap:12px;padding:8px 12px;background:#0b0f17;border-top:1px solid #1b2333;flex:none}
+.wc-tile{position:relative;width:min(48vw,200px);aspect-ratio:4/3;border-radius:14px;overflow:hidden;background:#141b2b;flex:none;color:#fff}
+.wc-tile>video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.wc-av{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:13px}
+.wc-av .avatar{width:54px;height:54px;font-size:20px}
+.wc-tile>.wc-self{position:absolute;right:6px;bottom:6px;width:30%;height:auto;aspect-ratio:3/4;object-fit:cover;border-radius:8px;border:2px solid rgba(255,255,255,.7);transform:scaleX(-1);background:#000}
+.wc-tile>.wc-self.noflip{transform:none}
+.wc-time{position:absolute;left:6px;top:6px;font-size:11px;font-weight:800;background:rgba(0,0,0,.55);padding:2px 7px;border-radius:999px}
+.wc-btns{flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 6px;justify-items:center}
+.wc-b{width:62px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#fff;font-size:10.5px;font-weight:700}
+.wc-b svg{width:40px;height:40px;padding:10px;box-sizing:border-box;border-radius:50%;background:#1f2937;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.wc-b.off svg{background:#fff;color:#111827}
+.wc-b.red svg{background:var(--red);fill:currentColor;stroke:none}
+#w-callbtn{position:relative}
+#w-callbtn .cdot{position:absolute;right:7px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px #0b0f17}
+#w-callbtn.act{background:rgba(61,214,140,.18)}
+#call.mini.inwatch{opacity:0;pointer-events:none}
 #watch-pill{position:fixed;left:50%;bottom:calc(var(--sab) + 88px);transform:translateX(-50%);z-index:40;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:9px 16px;font-weight:800;font-size:13px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
 .wpick{display:flex;flex-direction:column;gap:8px;max-height:40vh;overflow-y:auto;margin-bottom:10px}
 .wpick button{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;text-align:left}
@@ -841,8 +858,17 @@ html.hx,html.hx body{font-family:var(--hn-bf)}
   </div>
 </div>
 <div id="watch-ov" class="hidden">
-  <header><button id="w-min" class="iconbtn" aria-label="Küçült"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><div class="t"><div id="w-title"></div><div id="w-sub"></div></div><button id="w-end" class="fbtn">Bitir</button></header>
+  <header><button id="w-min" class="iconbtn" aria-label="Küçült"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><div class="t"><div id="w-title"></div><div id="w-sub"></div></div><button id="w-callbtn" class="iconbtn hidden" aria-label="Görüntülü görüşmeyi göster"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><i class="cdot"></i></button><button id="w-end" class="fbtn">Bitir</button></header>
   <div id="w-stage"><div id="w-music" class="hidden"><div class="cover" id="w-cover">🎵</div><div class="mt" id="w-mtitle"></div><div class="mlist" id="w-mlist"></div></div><video id="w-video" playsinline preload="auto" class="hidden"></video><div id="w-yt" class="hidden"></div><div id="w-msg" class="hidden"></div></div>
+  <div id="w-call" class="hidden" aria-label="Süren görüntülü görüşme">
+    <button id="wc-remote" class="wc-tile" aria-label="Görüşmeyi tam ekran aç"><video id="wc-rv" playsinline autoplay muted></video><div class="wc-av hidden"><div class="avatar" id="wc-avatar"></div><b id="wc-name"></b></div><video id="wc-lv" class="wc-self hidden" playsinline autoplay muted></video><span class="wc-time" id="wc-time"></span></button>
+    <div class="wc-btns">
+      <button id="wc-mute" class="wc-b"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg><span>Mikrofon</span></button>
+      <button id="wc-cam" class="wc-b"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg><span>Kamera</span></button>
+      <button id="wc-hide" class="wc-b"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>Gizle</span></button>
+      <button id="wc-end" class="wc-b red"><svg viewBox="0 0 24 24"><path d="M3 15.5c5-4.7 13-4.7 18 0l-2.3 2.6-3.6-1.6v-2.6a12 12 0 0 0-6.2 0v2.6l-3.6 1.6z"/></svg><span>Kapat</span></button>
+    </div>
+  </div>
   <div id="w-ctl"><button id="w-prev" class="wnav hidden" aria-label="Önceki">⏮</button><button id="w-play" class="micbtn" aria-label="Oynat"></button><button id="w-next" class="wnav hidden" aria-label="Sonraki">⏭</button><input id="w-seek" type="range" min="0" max="1000" value="0"><span id="w-time">0:00 / 0:00</span></div>
 </div>
 <div id="watch-pill" class="hidden">🎬 İzleme sürüyor · Dön</div>
@@ -2319,9 +2345,9 @@ function loadWebPlayer(url) {
 }
 /* --- ekran --- */
 const ICON_WPLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>', ICON_WPAUSE = '<svg viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>';
-function openWatch() { if (!W) return; $('#watch-ov').classList.remove('hidden'); $('#watch-pill').classList.add('hidden'); if (WP.srcId !== W.id || (!WP.ready && WP.kind !== 'web')) { WP.srcId = W.id; loadPlayer(); } else if (WP.kind === 'web' && WEBP()) { try { Android.webShow(true); } catch (e) {} setTimeout(webPlace, 50); } paintWatch(); startTicks(); clearInterval(WP.uiT); WP.uiT = setInterval(paintTime, 400); }
-function minimizeWatch() { if (WP.kind === 'web' && WEBP()) { try { Android.webShow(false); } catch (e) {} } $('#watch-ov').classList.add('hidden'); if (W && W.state === 'live') $('#watch-pill').classList.remove('hidden'); }
-function closeWatch(silent) { if (WP.kind === 'web' && WEBP()) { try { Android.webClose(); } catch (e) {} } $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} $('#w-yt').innerHTML = ''; WP.kind = null; WP.ready = false; WP.srcId = null; }
+function openWatch() { if (!W) return; if (S.call && !S.call.mini) minimizeCall(); $('#watch-ov').classList.remove('hidden'); setTimeout(syncCallInWatch, 0); $('#watch-pill').classList.add('hidden'); if (WP.srcId !== W.id || (!WP.ready && WP.kind !== 'web')) { WP.srcId = W.id; loadPlayer(); } else if (WP.kind === 'web' && WEBP()) { try { Android.webShow(true); } catch (e) {} setTimeout(webPlace, 50); } paintWatch(); startTicks(); clearInterval(WP.uiT); WP.uiT = setInterval(paintTime, 400); }
+function minimizeWatch() { if (WP.kind === 'web' && WEBP()) { try { Android.webShow(false); } catch (e) {} } $('#watch-ov').classList.add('hidden'); syncCallInWatch(); if (W && W.state === 'live') $('#watch-pill').classList.remove('hidden'); }
+function closeWatch(silent) { if (WP.kind === 'web' && WEBP()) { try { Android.webClose(); } catch (e) {} } $('#watch-ov').classList.add('hidden'); $('#watch-pill').classList.add('hidden'); syncCallInWatch(); clearInterval(tickT); clearInterval(WP.uiT); try { $('#w-video').pause(); $('#w-video').removeAttribute('src'); $('#w-video').load(); } catch (e) {} $('#w-yt').innerHTML = ''; WP.kind = null; WP.ready = false; WP.srcId = null; }
 function endWatch(byMe, remote) {
   if (!W) return; const w = W; const wasLive = w.state === 'live'; if (byMe && w.state !== 'ended') watchSend({ a: 'end' });
   w.state = 'ended'; const mins = Math.max(1, Math.round((Date.now() - w.t) / 60000));
@@ -3749,7 +3775,7 @@ function endCall(reason, remote) {
   try { call.pc && call.pc.close(); } catch (e) {}
   try { call.stream && call.stream.getTracks().forEach(t => t.stop()); } catch (e) {}
   $('#remote-video').srcObject = null; $('#local-video').srcObject = null;
-  $('#call').classList.add('hidden'); $('#call').classList.remove('mini'); $('#call-avatar').classList.remove('live');
+  $('#call').classList.add('hidden'); $('#call').classList.remove('mini', 'inwatch'); $('#call-avatar').classList.remove('live'); syncCallInWatch();
   if (S.homeDirty) { S.homeDirty = false; renderHome(); } if (S.chatDirty) { S.chatDirty = false; renderChat(); }
   const label = call.kind === 'video' ? 'Görüntülü arama' : 'Sesli arama';
   addMsg(call.code, { id: uid(), from: 'sys', text: call.startedAt ? `${label} · ${fmtDur(Date.now() - call.startedAt)}` : `${label} · ${reason || 'tamamlanmadı'}`, t: Date.now() });
@@ -3772,17 +3798,55 @@ function showCallUI() {
   $('#call').classList.remove('hidden'); $('#call').classList.remove('mini'); call.mini = false;
 }
 function minimizeCall() {
-  const c = S.call; if (!c) return; c.mini = true; $('#call').classList.add('mini');
+  const c = S.call; if (!c) return; c.mini = true; $('#call').classList.add('mini'); syncCallInWatch();
   if (S.homeDirty) { S.homeDirty = false; renderHome(); } if (S.chatDirty) { S.chatDirty = false; renderChat(); }
   if (!S.activeChat) { /* ana ekrandaysa kişiye git */ openChat(c.code); }
 }
-function restoreCall() { const c = S.call; if (!c) return; c.mini = false; $('#call').classList.remove('mini'); }
+function restoreCall() { const c = S.call; if (!c) return; c.mini = false; $('#call').classList.remove('mini'); syncCallInWatch(); }
+/* Birlikte izlerken görüntülü görüşme: izleme ekranında altta ayrı bir şeritte durur (sitedeki yerel oynatıcı da onu örtmez).
+   "Gizle" ile kaldırılır (görüşme sürer), başlıktaki kamera düğmesiyle geri gelir, "Kapat" görüşmeyi bitirir. */
+function syncCallInWatch() {
+  const c = S.call; const wOpen = !$('#watch-ov').classList.contains('hidden');
+  const on = !!(c && c.mini && wOpen);
+  $('#call').classList.toggle('inwatch', on);
+  const btn = $('#w-callbtn'); btn.classList.toggle('hidden', !on); btn.classList.toggle('act', on && !!c.wHide);
+  btn.setAttribute('aria-label', on && c.wHide ? 'Görüntülü görüşmeyi göster' : 'Görüntülü görüşmeyi gizle');
+  const strip = $('#w-call'); const was = !strip.classList.contains('hidden'); const show = on && !c.wHide;
+  strip.classList.toggle('hidden', !show);
+  if (show) {
+    const rs = c.remoteStream || null; const rv = $('#wc-rv');
+    if (rv.srcObject !== rs) { rv.srcObject = rs; if (rs) rv.play().catch(() => {}); }
+    const vid = c.kind === 'video' && !!rs && rs.getVideoTracks().some(t => t.readyState === 'live');
+    rv.classList.toggle('hidden', !vid); $('.wc-av').classList.toggle('hidden', vid);
+    if (!vid && $('#wc-name').textContent !== displayName(c.code)) { paintAvatar($('#wc-avatar'), c.code, displayName(c.code)); $('#wc-name').textContent = displayName(c.code); }
+    const lv = $('#wc-lv'); const ls = c.kind === 'video' && c.stream && !c.camOff ? c.stream : null;
+    if (lv.srcObject !== ls) { lv.srcObject = ls; if (ls) lv.play().catch(() => {}); }
+    lv.classList.toggle('hidden', !ls); lv.classList.toggle('noflip', $('#local-video').classList.contains('mirror-off'));
+    $('#wc-mute').classList.toggle('off', !!c.muted); $('#wc-cam').classList.toggle('off', !!c.camOff); $('#wc-cam').classList.toggle('hidden', !(c.kind === 'video' && c.stream));
+    $('#wc-time').textContent = c.startedAt ? fmtDur(Date.now() - c.startedAt) : 'Bağlanıyor…';
+  } else if (was) { $('#wc-rv').srcObject = null; $('#wc-lv').srcObject = null; $('#wc-name').textContent = ''; }
+  if (was !== show && WP.kind === 'web') setTimeout(webPlace, 60);
+}
+$('#wc-remote').addEventListener('click', () => restoreCall());
+$('#wc-mute').addEventListener('click', callToggleMute);
+$('#wc-cam').addEventListener('click', callToggleCam);
+$('#wc-hide').addEventListener('click', () => { if (!S.call) return; S.call.wHide = true; syncCallInWatch(); toast('Görüşme sürüyor · üstteki kamera düğmesiyle geri getir', 2200); });
+$('#w-callbtn').addEventListener('click', () => { if (!S.call) return; S.call.wHide = !S.call.wHide; syncCallInWatch(); });
+$('#wc-end').addEventListener('click', async () => { if (!S.call) return; if (await ask({ title: 'Görüşmeyi kapat', text: 'Görüntülü görüşme biter, birlikte izleme devam eder.', ok: 'Kapat', danger: true })) { if (S.call) endCall(); } });
+/* Sitedeki yerel oynatıcı (ayrı pencere) HTML'in üstünde durur: arama ekranı, gelen arama ya da bir pencere açıkken onu geçici gizle */
+let webCovered = false;
+setInterval(() => {
+  if (WP.kind !== 'web' || !WEBP() || $('#watch-ov').classList.contains('hidden')) { webCovered = false; return; }
+  const cov = !$('#incoming').classList.contains('hidden') || !!(S.call && !S.call.mini) || $$('.scrim').some(x => !x.classList.contains('hidden'));
+  if (cov !== webCovered) { webCovered = cov; try { Android.webShow(!cov); } catch (e) {} if (!cov) setTimeout(webPlace, 60); }
+}, 300);
 $('#btn-call-min').addEventListener('click', e => { e.stopPropagation(); minimizeCall(); });
 $('#call').addEventListener('click', () => { if (S.call && S.call.mini) restoreCall(); });
-setInterval(() => { const c = S.call; if (!c || !c.mini) return; $('#mini-timer').textContent = c.startedAt ? (c.kind === 'video' ? '🎥 ' : '🔊 ') + fmtDur(Date.now() - c.startedAt) : 'Bağlanıyor…'; }, 1000);
+setInterval(() => { if (S.call || !$('#w-call').classList.contains('hidden')) syncCallInWatch(); const c = S.call; if (!c || !c.mini) return; $('#mini-timer').textContent = c.startedAt ? (c.kind === 'video' ? '🎥 ' : '🔊 ') + fmtDur(Date.now() - c.startedAt) : 'Bağlanıyor…'; }, 1000);
 function attachRemote(rs) {
   const rv = $('#remote-video'); if (rv.srcObject !== rs) rv.srcObject = rs; rv.muted = false; rv.volume = 1; rv.play().catch(() => {});
   if (S.call && S.call.kind === 'video') { rv.classList.remove('hidden'); $('#audio-hero').classList.add('hidden'); }
+  setTimeout(syncCallInWatch, 0);
 }
 function setCallStatus(t) { $('#call-status').textContent = t; }
 let timerT = null;
@@ -3823,8 +3887,10 @@ $('#btn-speaker').addEventListener('click', () => { if (!NATIVE || !S.call) retu
 $('#btn-end').addEventListener('click', () => endCall('Arama bitti'));
 $('#btn-accept').addEventListener('click', acceptCall);
 $('#btn-decline').addEventListener('click', () => declineCall());
-$('#btn-mute').addEventListener('click', () => { const c = S.call; if (!c) return; c.muted = !c.muted; if (c.stream) c.stream.getAudioTracks().forEach(t => t.enabled = !c.muted); $('#btn-mute').classList.toggle('off', c.muted); toast(c.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', 1200); });
-$('#btn-cam').addEventListener('click', () => { const c = S.call; if (!c) return; c.camOff = !c.camOff; if (c.stream) c.stream.getVideoTracks().forEach(t => t.enabled = !c.camOff); $('#btn-cam').classList.toggle('off', c.camOff); });
+function callToggleMute() { const c = S.call; if (!c) return; c.muted = !c.muted; if (c.stream) c.stream.getAudioTracks().forEach(t => t.enabled = !c.muted); $('#btn-mute').classList.toggle('off', c.muted); toast(c.muted ? 'Mikrofon kapalı' : 'Mikrofon açık', 1200); syncCallInWatch(); }
+function callToggleCam() { const c = S.call; if (!c) return; c.camOff = !c.camOff; if (c.stream) c.stream.getVideoTracks().forEach(t => t.enabled = !c.camOff); $('#btn-cam').classList.toggle('off', c.camOff); syncCallInWatch(); }
+$('#btn-mute').addEventListener('click', callToggleMute);
+$('#btn-cam').addEventListener('click', callToggleCam);
 let flipping = false;
 $('#btn-flip').addEventListener('click', async () => {
   const c = S.call; if (!c || c.kind !== 'video' || !c.stream || flipping) return;
